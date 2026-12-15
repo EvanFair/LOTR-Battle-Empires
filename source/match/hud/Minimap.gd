@@ -65,17 +65,8 @@ func _unit_is_mapped(unit):
 func _map_unit(unit):
 	var node_representing_unit = ColorRect.new()
 	node_representing_unit.size = Vector2(3, 3)
-	if unit.get("unit_kind") == "hero":  # LOTR M4: heroes stand out (a bigger dot with a white rim)
-		node_representing_unit.size = Vector2(8, 8)
-		var rim = ReferenceRect.new()
-		rim.border_color = Color.WHITE
-		rim.border_width = 1.5
-		rim.editor_only = false
-		rim.size = Vector2(10, 10)
-		rim.position = Vector2(-1, -1)
-		node_representing_unit.add_child(rim)
-	if not unit is Unit:
-		node_representing_unit.rotation_degrees = 45
+	if unit.get("unit_kind") == "hero":  # LOTR M4: heroes as their portrait in a team-coloured ring
+		_make_hero_icon(node_representing_unit, unit)
 	_viewport_background.add_sibling(node_representing_unit)
 	node_representing_unit.pivot_offset = node_representing_unit.size / 2.0
 	_unit_to_corresponding_node_mapping[unit] = node_representing_unit
@@ -84,10 +75,39 @@ func _map_unit(unit):
 func _sync_unit(unit):
 	var unit_pos_3d = unit.global_transform.origin
 	var unit_pos_2d = Vector2(unit_pos_3d.x, unit_pos_3d.z) * MINIMAP_PIXELS_PER_WORLD_METER
-	_unit_to_corresponding_node_mapping[unit].position = unit_pos_2d
-	_unit_to_corresponding_node_mapping[unit].color = (
-		unit.player.color if unit is Unit else unit.color
-	)
+	var node = _unit_to_corresponding_node_mapping[unit]
+	var color = unit.player.color if unit is Unit else unit.color
+	if node.has_meta("ring"):
+		node.position = unit_pos_2d - node.size / 2.0 + Vector2(1.5, 1.5)
+		node.get_meta("ring").modulate = color
+		return
+	node.position = unit_pos_2d
+	node.color = color
+
+
+const HERO_ICON = 16.0
+const HudTheme = preload("res://source/lotr/hud/widgets/HudTheme.gd")
+
+
+func _make_hero_icon(node, unit):
+	node.size = Vector2(HERO_ICON, HERO_ICON)
+	node.color = Color(0, 0, 0, 0)
+	var path = "res://assets/art/portraits/%s.png" % unit.get("hero_key")
+	var face = TextureRect.new()
+	face.texture = load(path) if ResourceLoader.exists(path) else null
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	face.size = node.size
+	face.material = HudTheme.circle_mask_material(0.05)
+	node.add_child(face)
+	var ring = TextureRect.new()
+	ring.texture = HudTheme.ring_texture(64, 7.0)
+	ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ring.size = node.size + Vector2(2, 2)
+	ring.position = Vector2(-1, -1)
+	node.add_child(ring)
+	node.set_meta("ring", ring)
+	node.z_index = 1
 
 
 func _cleanup_mapping(unit):

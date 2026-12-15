@@ -909,6 +909,20 @@ func _test_score():
 	spell(h, e1, 1.0e9)
 	check("score: killing a hero on a 3-kill streak is a Shut down", events[-1].kind == "shut_down" and e1.player.score.streak == 0, str(events[-1]))
 	check("score: the scoreboard sums a team's kills", Score.team_kills(_match, me.team) >= me.score.k)
+	events.clear()
+	Score.event(_match, "Tower claimed", -1, me.slot_index)
+	check("score: an event banner reaches the HUD", events.size() == 1 and events[0].kind == "event" and events[0].text == "Tower claimed")
 	var mi = _match.hud.match_info if _match.hud != null else null
+	if mi != null:
+		mi.show_announcement({"kind": "event", "text": "Lair cleared", "team": 99, "killer": -1, "killer_hero": false, "victim": -1})
+		check("score: a team-only banner is hidden from the other team", mi._banner_text.text != "Lair cleared")
 	check("score: kills reach the HUD's kill feed", mi == null or mi._feed.get_child_count() >= 1)
 	_match.announced.disconnect(listener)
+	# M4 ping wheel: the chosen kind reaches your team
+	_match._cmd_ping({"player": me.slot_index, "pos": h.global_position, "kind": "omw"})
+	_match._cmd_ping({"player": me.slot_index, "pos": h.global_position, "kind": "missing"})
+	if _match.hud != null:
+		var texts = []
+		for c in _match.hud._toasts.get_children():
+			texts.append(c.get_child(0).text)
+		check("ping wheel: On my way and Missing pings show for your team", texts.any(func(t): return t.ends_with("On my way")) and texts.any(func(t): return t.ends_with("Enemy missing!")), str(texts))

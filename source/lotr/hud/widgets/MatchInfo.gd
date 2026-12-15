@@ -264,6 +264,9 @@ func banner_title(ev) -> String:
 
 func show_announcement(ev: Dictionary):
 	var killer = match_node.player_for_slot(ev.killer) if ev.killer >= 0 else null
+	if ev.kind == "event":
+		_show_event(ev, killer)
+		return
 	var victim = match_node.player_for_slot(ev.victim)
 	if victim == null:
 		return
@@ -274,6 +277,29 @@ func show_announcement(ev: Dictionary):
 	_banner_killer.texture = _portrait_tex(killer.hero_key) if killer != null and ev.killer_hero else null
 	_banner_killer.visible = _banner_killer.texture != null
 	_banner_victim.texture = _portrait_tex(victim.hero_key)
+	_banner_victim.visible = true
+	_pop_banner()
+	Sfx.play("kill" if not ally_died else "ui_click")
+	_add_feed_line(killer if ev.killer_hero else null, victim, ev)
+
+
+func _show_event(ev, player):
+	"""Tower claimed, Lair cleared, a troll slain, city under attack, a new Age."""
+	var me = match_node.local_player
+	var team = int(ev.get("team", -1))
+	if team >= 0 and (me == null or me.team != team):
+		return
+	var bad = ev.text == "Your city is under attack" or (player != null and me != null and player.team != me.team)
+	_banner_text.text = ev.text
+	_banner_text.add_theme_color_override("font_color", Color("ff9a90") if bad else Color("ffe9a8"))
+	_banner_killer.texture = _portrait_tex(player.hero_key) if player != null and ev.killer_hero else null
+	_banner_killer.visible = _banner_killer.texture != null
+	_banner_victim.texture = null
+	_banner_victim.visible = false
+	_pop_banner()
+
+
+func _pop_banner():
 	_banner.visible = true
 	_banner.modulate.a = 1.0
 	if _banner_tween != null:
@@ -282,8 +308,6 @@ func show_announcement(ev: Dictionary):
 	_banner_tween.tween_interval(BANNER_TIME)
 	_banner_tween.tween_property(_banner, "modulate:a", 0.0, 0.5)
 	_banner_tween.tween_callback(func(): _banner.visible = false)
-	Sfx.play("kill" if not ally_died else "ui_click")
-	_add_feed_line(killer if ev.killer_hero else null, victim, ev)
 
 
 func _hero_name(player) -> String:

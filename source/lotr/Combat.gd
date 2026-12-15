@@ -126,6 +126,8 @@ static func deal_damage(attacker, target, amount: float, type = PHYSICAL, source
 	target._death_ctx = ctx
 	if dealt > 0:
 		target.hp = max(0, target.hp - dealt)
+		if target.unit_kind == "building" and attacker != null and attacker.player != null and Teams.is_enemy(attacker.player, target.player):
+			Score.city_hit(target)  # M4: "Your city is under attack" (throttled)
 	var killed = was_alive and target.hp == 0
 	ctx.killed = killed
 	# 7. lifesteal (basic attacks only), on_hit, on_kill

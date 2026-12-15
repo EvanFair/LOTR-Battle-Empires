@@ -423,6 +423,7 @@ func _age_tick(delta):
 		match_node.toast_player(
 			player.slot_index, "Advanced to the %s Age" % GameData.AGE_NAMES[player.age]
 		)
+		Score.event(match_node, "%s Age" % GameData.AGE_NAMES[player.age], player.team)
 
 
 # --- death ---------------------------------------------------------------------------------------

@@ -52,6 +52,31 @@ static func on_kill(match_node, attacker, victim):
 		_announce(match_node, "slain", attacker, victim)
 
 
+const CITY_ALERT_EVERY = 30.0  # s between "Your city is under attack" banners per team
+
+
+static func event(match_node, title: String, team = -1, slot = -1):
+	"""A banner that isn't a hero kill: "Tower claimed", "Lair cleared", "Age advanced", ...
+	team >= 0 shows it to that team only; slot >= 0 puts that player's hero portrait on it."""
+	if match_node == null or not match_node.has_method("announce"):
+		return
+	match_node.announce({"kind": "event", "text": title, "team": team, "killer": slot, "killer_hero": slot >= 0, "victim": -1})
+
+
+static func city_hit(building):
+	if building.player == null or not building.player.has_method("in_base") or not building.player.in_base(building.global_position):
+		return  # lane towers are not "the city"
+	var match_node = building.get_tree().get_first_node_in_group("lotr_match")
+	if match_node == null:
+		return
+	var key = "city_alert_%d" % building.player.team
+	var now = GameData.now()
+	if now - float(match_node.get_meta(key, -1000.0)) < CITY_ALERT_EVERY:
+		return
+	match_node.set_meta(key, now)
+	event(match_node, "Your city is under attack", building.player.team)
+
+
 static func team_kills(match_node, team) -> int:
 	var total = 0
 	for p in match_node.players_by_slot.values():

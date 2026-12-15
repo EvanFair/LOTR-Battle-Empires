@@ -522,14 +522,60 @@ func base_panel_open() -> bool:
 	return _base_panel != null and _base_panel.visible
 
 
+const PING_TEXT = {
+	"ping": ["Look here", Color(1.0, 0.9, 0.4)], "danger": ["Danger here!", Color(1, 0.35, 0.3)],
+	"omw": ["On my way", Color(0.45, 0.75, 1.0)], "attack": ["Attack here!", Color(1.0, 0.55, 0.2)],
+	"missing": ["Enemy missing!", Color(1.0, 0.85, 0.2)],
+}
+const PING_WHEEL = [["omw", "On my way", Vector2(0, -62)], ["attack", "Attack here", Vector2(78, 0)], ["danger", "Danger", Vector2(0, 62)], ["missing", "Missing", Vector2(-78, 0)]]
+var _ping_wheel = null
+
+
 func show_ping(pos: Vector3, kind: String, from_player):
 	var hc = _match.hero_controller
+	var entry = PING_TEXT.get(kind, PING_TEXT.ping)
 	if hc != null and hc.indicators != null:
-		hc.indicators.ping(pos, kind == "danger")
-	Sfx.play("ui_confirm" if kind != "danger" else "vital_break")
+		hc.indicators.ping(pos, kind in ["danger", "missing"])
+	Sfx.play("vital_break" if kind == "danger" else "ui_confirm")
 	var who = from_player.player_name if from_player != null else "Ally"
-	show_toast("%s: %s" % [who, "Danger here!" if kind == "danger" else "Look here"])
-	minimap_ping(pos, Color(1, 0.35, 0.3) if kind == "danger" else Color(1.0, 0.9, 0.4))
+	show_toast("%s: %s" % [who, entry[0]])
+	minimap_ping(pos, entry[1])
+
+
+func open_ping_wheel(world_pos: Vector3):
+	"""M4: Alt+click opens four choices around the mouse; click one to ping your team."""
+	close_ping_wheel()
+	_ping_wheel = Control.new()
+	_ping_wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_ping_wheel)
+	_ping_wheel.position = to_hud(get_viewport().get_mouse_position())
+	var hub = Panel.new()
+	hub.size = Vector2(20, 20)
+	hub.position = Vector2(-10, -10)
+	hub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ping_wheel.add_child(hub)
+	for e in PING_WHEEL:
+		var b = Button.new()
+		b.text = e[1]
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_color_override("font_color", PING_TEXT[e[0]][1])
+		_ping_wheel.add_child(b)
+		b.position = e[2] - b.get_combined_minimum_size() / 2.0
+		b.pressed.connect(_ping_pick.bind(world_pos, e[0]))
+	var tween = _ping_wheel.create_tween()
+	tween.tween_interval(4.0)
+	tween.tween_callback(close_ping_wheel)
+
+
+func _ping_pick(world_pos: Vector3, kind: String):
+	_submit({"type": "ping", "pos": world_pos, "kind": kind})
+	close_ping_wheel()
+
+
+func close_ping_wheel():
+	if _ping_wheel != null and is_instance_valid(_ping_wheel):
+		_ping_wheel.queue_free()
+	_ping_wheel = null
 
 
 func show_announcement(ev: Dictionary):

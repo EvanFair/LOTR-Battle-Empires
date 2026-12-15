@@ -386,6 +386,7 @@ func on_creature_slain(creature, killer_player):
 		var left = camp.members.filter(func(m): return is_instance_valid(m) and m.is_alive() and m != creature)
 		if left.is_empty():
 			killer_player.treasury().feats += 1
+			Score.event(self, "Lair cleared", killer_player.team, killer_player.slot_index)
 			for p in players_by_slot.values():
 				if Teams.is_ally(p, killer_player):
 					toast_player(p.slot_index, "%s cleared the %s lair: its mine is open to your villagers" % [killer_player.player_name, GameData.CAMPS[camp.key].get("name", camp.key)])
@@ -394,6 +395,7 @@ func on_creature_slain(creature, killer_player):
 		for u in get_tree().get_nodes_in_group("units"):
 			if u.is_alive() and u.unit_kind in ["hero", "troop"] and Teams.is_ally(u.player, killer_player):
 				u.bm.add(StatModBuff.from_data(buff.stat, buff.mult, buff.duration))
+		Score.event(self, "%s slain" % data.name, -1, killer_player.slot_index)
 		broadcast_toast("%s's team slew the %s! %s: +%d%% damage for %ds" % [
 			killer_player.player_name, data.name, buff.name, int((buff.mult - 1.0) * 100), int(buff.duration)])
 		fx("horn", creature.global_position, creature.global_position)
@@ -617,6 +619,7 @@ func _towers_tick(delta):
 			st.building = spawn_building(claimer, "watchtower", st.site.pos, false)
 			st.building.set_meta("forgotten", st.site.name)
 			broadcast_toast("%s claimed the forgotten tower on the %s" % [claimer.player_name, st.site.name])
+			Score.event(self, "Tower claimed", -1, claimer.slot_index)
 			fx("horn", st.site.pos, st.site.pos)
 
 
@@ -755,11 +758,16 @@ func _cmd_recall(cmd):
 	return ""
 
 
+const PING_KINDS = ["ping", "danger", "omw", "attack", "missing"]
+
+
 func _cmd_ping(cmd):
 	var p = player_for_slot(cmd.player)
 	if p == null:
 		return ""
 	var kind = "danger" if cmd.get("danger", false) else "ping"
+	if cmd.get("kind", "") in PING_KINDS:
+		kind = cmd.kind
 	for other in players_by_slot.values():
 		if Teams.is_ally(other, p):
 			if other == local_player:

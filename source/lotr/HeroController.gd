@@ -14,7 +14,7 @@ extends Node
 ##   K L U ........................ selected squads: cycle formation / stance, Reinforce
 ##   Ctrl+1..9 / 1-4 and 9 ........ set / recall a control group (Shift+5..8 recall 5-8; double-tap centres)
 ##   B ............................ in base: base panel; outside: Recall (6s channel)
-##   Alt + left-click ............. ping for your team (Alt+Shift: danger)
+##   Alt + left-click ............. ping wheel for your team (Alt+Shift: quick danger ping)
 ##   Left-click house/villager .... resource bubbles
 ##   Y / Space .................... camera lock toggle / snap to hero
 
@@ -293,7 +293,10 @@ func _handle_left_click():
 	if Input.is_key_pressed(KEY_ALT):
 		var p = _mouse_ground()
 		if p != null:
-			_submit({"type": "ping", "pos": p, "danger": Input.is_key_pressed(KEY_SHIFT)})
+			if Input.is_key_pressed(KEY_SHIFT) or _match.hud == null or not _match.hud.has_method("open_ping_wheel"):
+				_submit({"type": "ping", "pos": p, "danger": Input.is_key_pressed(KEY_SHIFT)})
+			else:
+				_match.hud.open_ping_wheel(p)  # M4: pick On my way / Danger / Attack here / Missing
 		get_viewport().set_input_as_handled()
 		return
 	match mode:

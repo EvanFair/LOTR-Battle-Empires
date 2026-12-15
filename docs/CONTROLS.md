@@ -36,7 +36,7 @@ RMB and QWER stay, because every MOBA uses them. What changes is that the RTS la
 | **T / X / N / J** | Selected hordes: Attack (then click an enemy) / Move (then click a point) / Hold / Return home. Also buttons in the selection panel (the old keys 1-4 are control groups now) |
 | **K / L** | Selected hordes: cycle formation / stance (Line, Shield Wall, Wedge, Pike Wall, Spread, Fire Arrows, Charge; Aggressive, Defensive, Hold Ground) |
 | **U** | Reinforce: refill the selected hordes' lost soldiers for Supplies (only while standing in your city) |
-| **Alt + left-click** (map or minimap) | Ping |
+| **Alt + left-click** (map or minimap) | Ping wheel: On my way, Attack here, Danger, Missing. **Alt+Shift+click**: quick Danger ping |
 | **Y** / **Space** | Camera lock on/off / snap to hero |
 | Arrows, thin screen-edge band, middle-drag | Pan |
 | Wheel / **Z C** | Zoom / rotate |
