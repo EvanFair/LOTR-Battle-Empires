@@ -109,6 +109,20 @@ func _run_step():
 		0:
 			check("local player is slot 0 with a hero", _me != null and _me.slot_index == 0 and hero() != null)
 			check("HUD and controller exist", _match.hud != null and _match.hero_controller != null)
+			# M8: the Kingdom panel (B) with its tabs, switches and the plot ring menu
+			var hud = _match.hud
+			hud._base_panel.visible = true
+			hud._opened_anywhere = true
+			hud._refresh_base_panel()
+			var titles = []
+			for i in range(hud._base_tabs.get_tab_count()):
+				titles.append(hud._base_tabs.get_tab_title(i))
+			check("Kingdom panel has Build, Army, Age, Smithy, Powers and Shop tabs with Steward and Shelter switches",
+				titles == ["Build", "Army", "Age", "Smithy", "Powers", "Shop"] and hud._k_steward.text.begins_with("Steward") and hud._k_shelter.text.begins_with("Villagers") and hud._powers_tab.get_child_count() > 5, str(titles))
+			hud.open_plot_menu(_match.city_plots(_me)[0], MapGen.PLOT_BUILDINGS)
+			check("clicking an empty plot opens a ring of the 7 city buildings", hud._plot_menu != null and hud._plot_menu.get_child_count() == MapGen.PLOT_BUILDINGS.size())
+			hud.close_plot_menu()
+			hud._base_panel.visible = false
 			# 3v3: slots 0-2 against slots 3-5, one shared city and one chest per team
 			var teams_ok = _match.players_by_slot.size() == 6
 			for i in range(6):

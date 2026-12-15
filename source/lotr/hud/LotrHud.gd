@@ -48,6 +48,11 @@ var _mode_label = null
 var _base_panel = null
 var _build_tab = null
 var _military_tab = null
+var _powers_tab = null
+var _powers_faction = ""
+var _k_steward = null
+var _k_shelter = null
+var _plot_menu = null
 var _age_tab = null
 var _upgrades_tab = null
 var _focus_pick = null
@@ -438,15 +443,23 @@ func _build_base_panel():
 	_base_panel.offset_bottom = -60
 	var box = VBoxContainer.new()
 	_base_panel.add_child(box)
-	_label(box, "Base  (B)", 16, ACCENT)
+	_label(box, "Kingdom  (B)", 16, ACCENT)
+	# M8 (plan B9): the city's two switches live in the Kingdom panel too
+	var switches = HBoxContainer.new()
+	box.add_child(switches)
+	_k_steward = _button(switches, "", func(): _submit({"type": "assign_villagers", "assignment": "steward"}))
+	_k_steward.tooltip_text = _steward_button.tooltip_text if _steward_button != null else ""
+	_k_shelter = _button(switches, "", func(): _submit({"type": "assign_villagers", "assignment": "home"}))
+	_k_shelter.tooltip_text = "Send every villager into the houses (raid!) or back to work"
 	var tabs = TabContainer.new()
 	_base_tabs = tabs
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(tabs)
 	_build_tab = _scroll_tab(tabs, "Build")
-	_military_tab = _scroll_tab(tabs, "Military")
+	_military_tab = _scroll_tab(tabs, "Army")
 	_age_tab = _scroll_tab(tabs, "Age")
-	_upgrades_tab = _scroll_tab(tabs, "Blacksmith")
+	_upgrades_tab = _scroll_tab(tabs, "Smithy")
+	_powers_tab = _scroll_tab(tabs, "Powers")
 	_shop_tab = _scroll_tab(tabs, "Shop")
 	var faction = _match.local_player.faction if _match.local_player != null else "gondor"
 	for key in GameData.BUILD_MENU:
@@ -461,7 +474,8 @@ func _build_base_panel():
 			GameData.building_name(key, faction), data.get("desc", ""), GameData.cost_text(data.cost), int(data.build_time), trains
 		]
 	_base_panel.visible = false
-	_base_hint = _label(_root, "", 13, Color(1, 1, 1, 0.75))
+	_base_hint = _button(_root, "", func(): toggle_build_menu(not _in_base()))  # the city button
+	_base_hint.tooltip_text = "Kingdom panel: build, army, Ages, the smithy and team powers"
 	_base_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
 
 
@@ -627,13 +641,22 @@ func _refresh_base_panel():
 	var in_base = _in_base()
 	if _base_panel.visible and not in_base and not _opened_anywhere and _match.hero_controller.mode != "place":
 		_base_panel.visible = false
-	_base_hint.text = "" if _base_panel.visible else ("B: base panel   V: build" if in_base else "V: build here")
+	_base_hint.text = "" if _base_panel.visible else ("Kingdom (B)   V: build" if in_base else "V: build here")
+	_base_hint.visible = not _base_panel.visible
 	if not _base_panel.visible:
 		return
 	var p = _match.local_player
+	var t = p.treasury()
+	_k_steward.text = "Steward: %s" % ("ON" if t.steward else "off")
+	_k_shelter.text = "Villagers: %s" % ("SHELTERED" if p.shelter else "working")
 	for b in _build_tab.get_children():
 		var key = b.get_meta("key")
 		var data = GameData.BUILDINGS[key]
+		var no_plot = ""
+		if key in MapGen.PLOT_BUILDINGS and _match.free_plots(p, key).is_empty():
+			no_plot = "   (no free plot)"
+		elif data.get("outpost", false) and _match.free_outpost_plots(p, key).is_empty():
+			no_plot = "   (hold a forgotten tower)"
 		var locked = data.age > p.age
 		var count = p.buildings(key).size()
 		var limit = ""
@@ -643,12 +666,13 @@ func _refresh_base_panel():
 			limit = " (%d/%d)" % [count, data.max]
 		b.text = "%s%s - %s%s" % [
 			GameData.building_name(key, p.faction), limit, GameData.cost_text(data.cost),
-			("   (needs %s Age)" % GameData.AGE_NAMES[data.age]) if locked else ""
+			("   (needs %s Age)" % GameData.AGE_NAMES[data.age]) if locked else no_plot
 		]
-		b.disabled = locked or not p.has_resources(data.cost)
+		b.disabled = locked or not p.has_resources(data.cost) or no_plot != ""
 	_refresh_military()
 	_refresh_age_tab()
 	_refresh_upgrades_tab()
+	_refresh_powers_tab()
 	_refresh_shop_tab()
 
 
@@ -832,6 +856,64 @@ func _shop_item_button(h, p, owned: Array, key: String):
 
 
 var _upgrades_signature = ""
+
+
+func _refresh_powers_tab():
+	"""Plan B9/C7: the faction's team powers by tier (the spellbook itself is not playable yet)."""
+	var p = _match.local_player
+	if p == null or _powers_faction == p.faction:
+		return
+	_powers_faction = p.faction
+	for child in _powers_tab.get_children():
+		child.queue_free()
+	_label(_powers_tab, "Team powers. The spellbook is not playable yet: these are the powers your team will unlock with points from kills, lairs and towers.", 12, Color(1, 1, 1, 0.7)).autowrap_mode = TextServer.AUTOWRAP_WORD
+	var powers = PowerData.powers(p.faction)
+	for tier in [1, 2, 3]:
+		_label(_powers_tab, "Tier %d  (%d point%s each)" % [tier, PowerData.TIER_COST[tier - 1], "" if PowerData.TIER_COST[tier - 1] == 1 else "s"], 14, ACCENT)
+		for key in powers:
+			if powers[key].tier == tier:
+				var l = _label(_powers_tab, "%s: %s" % [powers[key].name, powers[key].desc], 12)
+				l.autowrap_mode = TextServer.AUTOWRAP_WORD
+
+
+# --- plot ring menu (M8, plan B9/C6): click an empty build plot to build on it -------------------
+func open_plot_menu(world_pos: Vector3, keys: Array):
+	close_plot_menu()
+	var p = _match.local_player
+	if p == null:
+		return
+	_plot_menu = Control.new()
+	_plot_menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_plot_menu)
+	_plot_menu.position = to_hud(get_viewport().get_mouse_position())
+	var n = keys.size()
+	for i in range(n):
+		var key = keys[i]
+		var data = GameData.BUILDINGS[key]
+		var b = Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		var locked = data.age > p.age
+		b.text = "%s\n%s" % [GameData.building_name(key, p.faction), ("%s Age" % GameData.AGE_NAMES[data.age]) if locked else GameData.cost_text(data.cost)]
+		b.tooltip_text = data.get("desc", "")
+		b.disabled = locked or not p.has_resources(data.cost) or (data.has("max") and p.buildings(key).size() >= data.max)
+		_plot_menu.add_child(b)
+		var a = -PI / 2.0 + TAU * i / n
+		b.position = Vector2(cos(a), sin(a)) * 95.0 - b.get_combined_minimum_size() / 2.0
+		b.pressed.connect(_plot_pick.bind(world_pos, key))
+	var tween = _plot_menu.create_tween()
+	tween.tween_interval(6.0)
+	tween.tween_callback(close_plot_menu)
+
+
+func _plot_pick(world_pos: Vector3, key: String):
+	_submit({"type": "build", "building": key, "pos": world_pos})
+	close_plot_menu()
+
+
+func close_plot_menu():
+	if _plot_menu != null and is_instance_valid(_plot_menu):
+		_plot_menu.queue_free()
+	_plot_menu = null
 
 
 func _refresh_upgrades_tab():

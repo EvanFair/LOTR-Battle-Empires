@@ -372,6 +372,8 @@ func _handle_left_click():
 			if not mine:
 				if not Input.is_key_pressed(KEY_SHIFT):
 					set_selection([])
+				if unit == null:
+					_open_plot_menu()
 				return
 			var house = null
 			if unit.get("building_key") == "village_house":
@@ -384,6 +386,20 @@ func _handle_left_click():
 				set_selection([], unit)
 				if not unit.is_constructed():
 					_match.hud.show_building(unit)  # the cancel-construction panel
+
+
+func _open_plot_menu():
+	"""M8: a click on an empty build plot opens a ring of the buildings that fit it."""
+	var point = _mouse_ground()
+	if point == null or _match.hud == null or not _match.hud.has_method("open_plot_menu"):
+		return
+	var plot = _match.plot_for(local_player(), point, "barracks", 2.6)
+	if plot != null:
+		_match.hud.open_plot_menu(plot, MapGen.PLOT_BUILDINGS)
+		return
+	plot = _match.plot_for(local_player(), point, "supply_camp", 2.6)
+	if plot != null:
+		_match.hud.open_plot_menu(plot, GameData.BUILDINGS.keys().filter(func(k): return GameData.BUILDINGS[k].get("outpost", false)))
 
 
 func _on_minimap_move(point):
