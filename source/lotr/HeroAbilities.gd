@@ -150,18 +150,30 @@ static func _clamp_point(hero, target_pos, reach):
 
 
 static func _ground_aoe(match_node, hero, ability, target_pos):
+	"""A7: a warning ring shows where it lands; the hit comes after the telegraph delay, so units
+	can step out of it."""
 	var point = _clamp_point(hero, target_pos, ability.range)
 	if point == null:
 		return "Pick a point"
 	hero._face(point)
+	var delay = float(ability.get("delay", Missile.TELEGRAPH_TIME))
+	match_node.fx("telegraph", point, Vector3(ability.radius, delay, 0.0))
+	Missile.telegraph(hero, point, ability.radius, delay, func(at): _land_aoe(match_node, hero, ability, at))
+	return ""
+
+
+static func _land_aoe(match_node, hero, ability, point):
+	if not is_instance_valid(hero):
+		return
 	match_node.fx(ability.get("fx", "volley"), point, hero.global_position)
 	match_node.fx("nova", point, point + Vector3(ability.radius, 0, 0))
 	for enemy in Combat.enemies_in_radius(hero, point, ability.radius, hero.get_tree()):
 		hit(hero, enemy, ability)
-	return ""
 
 
 static func _skillshot(match_node, hero, ability, target_pos):
+	"""A7: a missile that flies at Missile.SPEED and hits what it reaches (first unit, or every
+	unit on the line with "pierce"), so it can be dodged."""
 	if target_pos == null:
 		return "Pick a direction"
 	var dir = target_pos - hero.global_position
@@ -172,22 +184,16 @@ static func _skillshot(match_node, hero, ability, target_pos):
 	var start = hero.global_position
 	var end = start + dir * ability.range
 	hero._face(end)
-	var half_width = ability.get("width", 1.0) * 0.5
-	var hits = []
-	for enemy in Combat.enemies_in_radius(hero, start, ability.range + 1.0, hero.get_tree()):
-		var p = Vector2(enemy.global_position.x, enemy.global_position.z)
-		var closest = Geometry2D.get_closest_point_to_segment(p, Vector2(start.x, start.z), Vector2(end.x, end.z))
-		var r = enemy.get("radius")
-		if p.distance_to(closest) <= half_width + (r if r != null else 0.4):
-			hits.append([start.distance_to(enemy.global_position), enemy])
-	hits.sort_custom(func(a, b): return a[0] < b[0])
-	if not ability.get("pierce", false) and hits.size() > 1:
-		hits = [hits[0]]
-	var stop_at = end if hits.is_empty() or ability.get("pierce", false) else hits[0][1].global_position
-	match_node.fx("bolt", start, stop_at)
-	for h in hits:
-		hit(hero, h[1], ability)
+	match_node.fx("skillshot", start, end)
+	Missile.line(hero, start, dir, ability.range, ability.get("width", 1.0), ability.get("pierce", false), func(t): _skillshot_hit(match_node, hero, ability, t))
 	return ""
+
+
+static func _skillshot_hit(match_node, hero, ability, target):
+	if not is_instance_valid(hero):
+		return
+	match_node.fx("hit", target.global_position, target.global_position)
+	hit(hero, target, ability)
 
 
 static func _move_hero_to(hero, target_pos, distance, time = 0.18):

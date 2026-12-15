@@ -978,6 +978,12 @@ func play_fx(kind: String, from: Vector3, to: Vector3):
 		"bolt":
 			_bolt(from, to)
 			Sfx.play("arcane", from)
+		"skillshot":
+			_flying_bolt(from, to)
+			Sfx.play("arcane", from)
+		"telegraph":
+			# from = landing point, to = (radius, delay, 0)
+			_telegraph(from, to.x, to.y)
 		"dmg":
 			_damage_number(from, int(to.x), int(to.y), int(to.z))
 		"loot":
@@ -1062,6 +1068,51 @@ func _bolt(from: Vector3, to: Vector3):
 	var tween = mesh.create_tween()
 	tween.tween_property(mat, "albedo_color:a", 0.0, 0.35)
 	tween.tween_callback(mesh.queue_free)
+
+
+func _flying_bolt(from: Vector3, to: Vector3):
+	"""A skillshot in flight: a short glowing bolt moving at Missile.SPEED (the host's speed)."""
+	var mesh = MeshInstance3D.new()
+	var box = BoxMesh.new()
+	box.size = Vector3(0.22, 0.22, 1.2)
+	mesh.mesh = box
+	var mat = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.7, 0.9, 1.0, 0.95)
+	mat.emission_enabled = true
+	mat.emission = Color(0.5, 0.8, 1.0)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mesh.material_override = mat
+	_match.add_child(mesh)
+	var a = from + Vector3(0, 1.0, 0)
+	var b = to + Vector3(0, 1.0, 0)
+	mesh.global_position = a
+	if a.distance_to(b) > 0.1:
+		mesh.look_at(b, Vector3.UP)
+	var tween = mesh.create_tween()
+	tween.tween_property(mesh, "global_position", b, a.distance_to(b) / Missile.SPEED)
+	tween.tween_callback(mesh.queue_free)
+
+
+func _telegraph(at: Vector3, radius: float, delay: float):
+	"""A7: the warning circle shown to everyone before a ground area lands."""
+	var mesh = MeshInstance3D.new()
+	var disc = CylinderMesh.new()
+	disc.top_radius = radius
+	disc.bottom_radius = radius
+	disc.height = 0.02
+	mesh.mesh = disc
+	var mat = StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.25, 0.15, 0.12)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mesh.material_override = mat
+	_match.add_child(mesh)
+	mesh.global_position = at + Vector3(0, 0.06, 0)
+	var tween = mesh.create_tween()
+	tween.tween_property(mat, "albedo_color:a", 0.4, maxf(0.05, delay))
+	tween.tween_callback(mesh.queue_free)
+	_ring(at, Color(1.0, 0.3, 0.2), radius)
 
 
 func _boulder(from: Vector3, to: Vector3):

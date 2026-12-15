@@ -178,6 +178,7 @@ func _run():
 	_test_lifesteal_and_credit()
 	_test_units_and_shims()
 	_test_migration_and_replication()
+	_test_missiles()
 
 
 func _test_stats():
@@ -704,3 +705,65 @@ func _test_migration_and_replication():
 	s2.set_net(h.stats.to_net())
 	check("hero stats round-trip through the slow state", near(s2.attack_damage, h.stats.attack_damage, 0.01) and near(s2.armour, h.stats.armour, 0.01) and near(s2.move_speed, h.stats.move_speed, 0.01) and near(s2.attack_speed, h.stats.attack_speed, 0.01))
 	fresh(t)
+
+
+func _troop_at(offset: Vector3):
+	var u = dummy_troop(true, 0.0)
+	u.global_position = hero().global_position + offset
+	fresh(u)
+	return u
+
+
+func _fly(m, seconds = 1.5):
+	"""Step a missile by hand (the test runs inside one physics frame, so rebuild the grid each step)."""
+	var steps = int(seconds * 60.0)
+	for i in range(steps):
+		if not is_instance_valid(m) or m.is_queued_for_deletion():
+			return
+		SpatialGrid._built_frame = -1
+		m._physics_process(1.0 / 60.0)
+
+
+func _test_missiles():
+	"""M2 / A7: skillshots fly and can be dodged; ground areas are telegraphed and land later."""
+	var h = hero()
+	var dir = Vector3(0, 0, -1)
+	var a = _troop_at(dir * 6.0)
+	var hits = []
+	var m = Missile.line(h, h.global_position, dir, 12.0, 1.0, false, func(t): hits.append(t))
+	check("a skillshot hits nothing the moment it is cast", hits.is_empty())
+	_fly(m)
+	check("a skillshot hits the first unit on its line", hits.has(a) and hits.size() == 1, "(%d hits)" % hits.size())
+	check("a non-piercing skillshot stops at its first hit", not is_instance_valid(m) or m.is_queued_for_deletion())
+	# dodge: the target steps aside before the missile arrives
+	var b = _troop_at(dir * 8.0)
+	hits.clear()
+	m = Missile.line(h, h.global_position, dir, 12.0, 1.0, false, func(t): hits.append(t))
+	_fly(m, 0.1)
+	b.global_position += Vector3(4.0, 0, 0)
+	a.global_position += Vector3(-4.0, 0, 0)
+	_fly(m)
+	check("stepping out of the line dodges a skillshot", not hits.has(b) and not hits.has(a))
+	# pierce
+	var c = _troop_at(dir * 5.0)
+	var d = _troop_at(dir * 9.0)
+	hits.clear()
+	m = Missile.line(h, h.global_position, dir, 12.0, 1.0, true, func(t): hits.append(t))
+	_fly(m)
+	check("a piercing skillshot hits every unit on its line, once each", hits.has(c) and hits.has(d) and hits.count(c) == 1)
+	# telegraph
+	var landed = []
+	var t = Missile.telegraph(h, c.global_position, 2.0, 0.5, func(at): landed.append(at))
+	t._physics_process(1.0 / 60.0)
+	check("a telegraphed area does not land at once", landed.is_empty())
+	advance(0.6)
+	t._physics_process(1.0 / 60.0)
+	check("a telegraphed area lands after its delay", landed.size() == 1)
+	# through the ability code: no instant damage
+	var hp0 = c.hp
+	var err = HeroAbilities._skillshot(_match, h, {"kind": "skillshot", "range": 10.0, "width": 1.0, "damage": 50.0}, c.global_position)
+	check("a skillshot ability does no damage until its missile arrives", err == "" and c.hp == hp0)
+	err = HeroAbilities._ground_aoe(_match, h, {"kind": "ground_aoe", "range": 10.0, "radius": 2.0, "damage": 50.0}, c.global_position)
+	check("a ground-area ability does no damage until its telegraph ends", err == "" and c.hp == hp0)
+	for u in [a, b, c, d]:
+		u.global_position = hero().global_position + Vector3(40, 0, 40)
