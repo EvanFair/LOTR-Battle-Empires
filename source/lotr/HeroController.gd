@@ -86,7 +86,7 @@ func _process(delta):
 	if mode == "place" and _ghost != null:
 		var point = _mouse_ground()
 		if point != null:
-			if placing_building in MapGen.PLOT_BUILDINGS:
+			if placing_building in MapGen.PLOT_BUILDINGS or GameData.BUILDINGS[placing_building].get("outpost", false):
 				var plot = _match.plot_for(local_player(), point, placing_building)
 				_ghost.visible = plot != null  # only shows over a free plot (M8)
 				if plot != null:
@@ -720,7 +720,7 @@ func start_placing(building_key: String):
 	for node in _ghost.find_children("*", "MeshInstance3D", true, false):
 		node.transparency = 0.55
 	_match.add_child(_ghost)
-	if building_key in MapGen.PLOT_BUILDINGS:
+	if building_key in MapGen.PLOT_BUILDINGS or GameData.BUILDINGS[building_key].get("outpost", false):
 		_show_plots(building_key)
 	mode_changed.emit(mode)
 
@@ -734,7 +734,8 @@ func _show_plots(building_key: String):
 	mat.albedo_color = Color(0.95, 0.78, 0.3, 0.55)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for pos in _match.free_plots(local_player(), building_key):
+	var outpost = GameData.BUILDINGS[building_key].get("outpost", false)
+	for pos in (_match.free_outpost_plots(local_player(), building_key) if outpost else _match.free_plots(local_player(), building_key)):
 		var ring = MeshInstance3D.new()
 		var mesh = CylinderMesh.new()
 		mesh.top_radius = 2.4

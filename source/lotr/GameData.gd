@@ -496,6 +496,22 @@ const BUILDINGS = {
 		"build_time": 75.0, "age": 3, "size": 2.8, "sight": 8.0, "base_only": false,
 		"trains": "heavy",
 	},
+	# M8 outposts: built only on the plot beside a forgotten tower your team holds ("outpost": true)
+	"forward_barracks":
+	{
+		"name": "Forward Barracks", "desc": "Outpost: trains infantry close to the front. Build it beside a forgotten tower your team holds.", "hp": 800, "cost": {"wood": 120, "stone": 40}, "build_time": 35.0,
+		"age": 1, "size": 2.0, "sight": 8.0, "base_only": false, "trains": "infantry", "outpost": true,
+	},
+	"well":
+	{
+		"name": "Healing Well", "desc": "Outpost: heals your team's heroes and troops nearby. Build it beside a forgotten tower your team holds.", "hp": 600, "cost": {"stone": 90}, "build_time": 25.0,
+		"age": 1, "size": 1.4, "sight": 7.0, "base_only": false, "outpost": true, "heal": {"radius": 9.0, "per_sec": 14.0},
+	},
+	"supply_camp":
+	{
+		"name": "Supply Camp", "desc": "Outpost: +2 supplies every 2 s. Build it beside a forgotten tower your team holds.", "hp": 650, "cost": {"wood": 110}, "build_time": 30.0,
+		"age": 1, "size": 1.8, "sight": 7.0, "base_only": false, "outpost": true, "supplies": 2,
+	},
 	# walls are placed by dragging a line; they are split into segments of WALL_SEGMENT metres.
 	# Where a segment crosses a road it becomes a gate: open for your units, shut on enemies.
 	"wall":
@@ -627,7 +643,7 @@ const UPGRADES = {
 
 const BUILD_MENU = [
 	"village_house", "barracks", "archery_range", "stables", "storehouse", "blacksmith",
-	"siege_works", "special_building", "watchtower", "wall", "stone_wall",
+	"siege_works", "special_building", "watchtower", "forward_barracks", "well", "supply_camp", "wall", "stone_wall",
 ]
 const WALL_SEGMENT = 2.4  # metres per wall piece
 const WALL_MAX_LENGTH = 48.0  # longest wall in one drag

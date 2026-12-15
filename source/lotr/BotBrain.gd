@@ -148,6 +148,8 @@ func _steward(tc):
 	for i in range(3):  # a few cheap steps per think
 		if not _advance_build_order(tc, full):
 			break
+	if full:
+		_outposts()
 	# build order done and the chest is overflowing: an all-bot city adds production
 	if full and _order_index >= BUILD_ORDER.size() and player.treasury().supplies > 1500:
 		for key in ["barracks", "archery_range", "stables", "siege_works"]:
@@ -294,6 +296,16 @@ func _advance_build_order(tc, full) -> bool:
 	_order_index += 1
 	_stall = 0
 	return true
+
+
+func _outposts():
+	"""M8: an all-bot city builds an outpost on a free plot beside a tower its team holds."""
+	var plots = _match.free_outpost_plots(player, "supply_camp")
+	if plots.is_empty():
+		return
+	var key = ["supply_camp", "well", "forward_barracks"][_rng.randi() % 3]
+	if _affordable(GameData.BUILDINGS[key].cost) and player.treasury().supplies > 400:
+		_cmd({"type": "build", "building": key, "pos": plots[0]})
 
 
 func _find_spot(key, tc):

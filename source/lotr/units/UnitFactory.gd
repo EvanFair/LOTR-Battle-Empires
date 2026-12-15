@@ -305,6 +305,21 @@ static func _create_building(params):
 				_part(geometry, _box(Vector3(0.1, 0.6, 0.1)), WOOD,
 					Vector3(-s * 0.8 + i * s * 0.53, 0.3, s * 0.85))
 			_part(geometry, _box(Vector3(s * 1.7, 0.08, 0.08)), WOOD, Vector3(0, 0.5, s * 0.85))
+		"forward_barracks":
+			_part(geometry, _box(Vector3(s * 1.6, 1.1, s * 1.1)), WOOD, Vector3(0, 0.55, 0))
+			_part(geometry, _prism(Vector3(s * 1.7, 0.8, s * 1.2)), null, Vector3(0, 1.5, 0), true)
+			_banner(geometry, Vector3(s * 0.8, 0, s * 0.5))
+		"well":
+			_part(geometry, _cylinder(s * 0.8, s * 0.85, 0.8), STONE, Vector3(0, 0.4, 0))
+			_part(geometry, _cylinder(s * 0.6, s * 0.6, 0.05), Color("3a7bd5"), Vector3(0, 0.78, 0))
+			_part(geometry, _box(Vector3(0.12, 1.6, 0.12)), WOOD, Vector3(-s * 0.7, 1.2, 0))
+			_part(geometry, _box(Vector3(0.12, 1.6, 0.12)), WOOD, Vector3(s * 0.7, 1.2, 0))
+			_part(geometry, _prism(Vector3(s * 1.8, 0.5, s * 1.1)), null, Vector3(0, 2.2, 0), true)
+		"supply_camp":
+			_part(geometry, _prism(Vector3(s * 1.4, 1.2, s * 1.2)), Color("c8b28a"), Vector3(-s * 0.3, 0.6, 0))
+			for i in range(3):
+				_part(geometry, _box(Vector3(0.5, 0.5, 0.5)), WOOD, Vector3(s * 0.7, 0.25, -0.6 + i * 0.6))
+			_banner(geometry, Vector3(s * 0.6, 0, s * 0.7))
 		"storehouse":
 			_part(geometry, _box(Vector3(s * 1.5, 1.3, s * 1.3)), Color("9c7b4b"), Vector3(0, 0.65, 0))
 			_part(geometry, _prism(Vector3(s * 1.6, 0.8, s * 1.4)), null, Vector3(0, 1.7, 0), true)

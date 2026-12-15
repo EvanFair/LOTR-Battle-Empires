@@ -96,6 +96,22 @@ static func city_plots(origin: Vector3) -> Array:
 	return out
 
 
+static func outpost_plot(tower_pos: Vector3) -> Vector3:
+	"""M8: the outpost plot beside a forgotten tower: 7 m off, clear of the roads, on the side nearest the map centre."""
+	var lanes = build_lanes()
+	var t = tower_pos * Vector3(1, 0, 1)
+	var c = Vector3(SIZE / 2.0, 0, SIZE / 2.0)
+	var best = null
+	for i in range(16):
+		var a = TAU * i / 16.0
+		var p = t + Vector3(cos(a), 0, sin(a)) * 7.0
+		if _distance_to_lanes(p, lanes) < LANE_CLEARANCE + 2.0:
+			continue
+		if best == null or p.distance_to(c) < best.distance_to(c):
+			best = p
+	return best if best != null else _push_off_lanes(t + Vector3(7, 0, 0), lanes)
+
+
 static func boss_site() -> Vector3:
 	"""M8: the boss pit on the long diagonal between the Troll pits, as far from both cities."""
 	var c = SIZE / 2.0

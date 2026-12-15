@@ -1481,6 +1481,7 @@ func _test_objectives():
 	_match.boss.next_at = INF
 	_test_tower_order(h)
 	_test_plots()
+	_test_outposts(h)
 	t.global_position = h.global_position + Vector3(50, 0, -50)
 	fresh(h)
 
@@ -1505,6 +1506,42 @@ func _test_tower_order(h):
 	lost_tc = hp_lost(tc, func(): spell(h, tc, 50.0))
 	check("towers: with one road's inner tower down the Town Center can be hit", not inner_t.is_alive() and lost_tc > 0, "(%d)" % lost_tc)
 	tc.hp = tc.hp_max
+
+
+func _test_outposts(h):
+	var ok_sites = true
+	for st in _match.tower_state:
+		var plot = MapGen.outpost_plot(st.site.pos)
+		var d = plot.distance_to(st.site.pos * Vector3(1, 0, 1))
+		if d < 4.0 or d > 14.0 or _match.placement_blocker("forward_barracks", plot) != "":
+			ok_sites = false
+			print("outpost plot off: ", st.site.name, " d=", d, " ", _match.placement_blocker("forward_barracks", plot))
+	check("outposts: every forgotten tower has a clear outpost plot beside it", ok_sites)
+	var foe_p = enemy_hero().player
+	var site = _match.tower_state[0].site
+	check("outposts: no outpost plots before a tower is held", _match.outpost_plots(_me).is_empty())
+	var tower = _match.spawn_building(_me, "watchtower", site.pos, false)
+	var plot = MapGen.outpost_plot(site.pos)
+	check("outposts: holding a forgotten tower gives your team its plot, not the enemy", _match.outpost_plots(_me).size() == 1 and _match.outpost_plots(foe_p).is_empty())
+	_me.add_resources({"wood": 2000, "stone": 2000, "gold": 2000})
+	var err = _match._cmd_build({"player": _me.slot_index, "building": "well", "pos": _me.town_centers()[0].global_position})
+	check("outposts: an outpost away from its plot is refused", "outpost" in err, "(%s)" % err)
+	err = _match._cmd_build({"player": foe_p.slot_index, "building": "supply_camp", "pos": plot})
+	check("outposts: the enemy can't build on your tower's plot", err != "", "(%s)" % err)
+	err = _match._cmd_build({"player": _me.slot_index, "building": "supply_camp", "pos": plot + Vector3(1, 0, 1)})
+	check("outposts: a click near the plot builds the outpost on it", err == "" and _match.plot_taken(plot), "(%s)" % err)
+	for b in _me.buildings("supply_camp"):
+		b.cancel_construction()
+	var well = _match.spawn_building(_me, "well", plot, false)
+	h.global_position = plot + Vector3(2, 0, 0)
+	SpatialGrid._built_frame = -1
+	h.hp = h.hp_max * 0.5
+	var before = h.hp
+	_match._wells_tick(1.0)
+	check("outposts: a Healing Well heals your hero nearby", h.hp > before, "(%d -> %d)" % [before, h.hp])
+	well.queue_free()
+	tower.queue_free()
+	h.hp = h.hp_max
 
 
 func _test_plots():

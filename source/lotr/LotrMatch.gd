@@ -692,6 +692,17 @@ func _towers_tick(delta):
 			fx("horn", st.site.pos, st.site.pos)
 
 
+func _wells_tick(dt: float):
+	"""M8: a finished Healing Well heals its team's heroes and troops nearby."""
+	var heal = GameData.BUILDINGS.well.heal
+	for well in get_tree().get_nodes_in_group("buildings"):
+		if well.building_key != "well" or not well.is_alive() or not well.is_constructed() or well.player == null:
+			continue
+		for u in SpatialGrid.near(get_tree(), well.global_position, heal.radius + 1.0):
+			if is_instance_valid(u) and u.is_alive() and u.global_position_yless.distance_to(well.global_position_yless) <= heal.radius and u.unit_kind in ["hero", "troop"] and not Teams.is_enemy(u.player, well.player) and u.hp < u.hp_max:
+				Combat.heal(well, u, heal.per_sec * dt)
+
+
 func tower_holder(i: int):
 	"""The claimed tower standing on forgotten-tower site i, on host and clients alike."""
 	var pos = tower_state[i].site.pos
@@ -1036,6 +1047,11 @@ func _cmd_build(cmd):
 		if plot == null:
 			return "Build the %s on an empty plot in your city" % data.name
 		pos = plot
+	elif data.get("outpost", false):
+		var plot = plot_for(p, pos, key)
+		if plot == null:
+			return "Build the %s on the outpost plot beside a forgotten tower your team holds" % data.name
+		pos = plot
 	var blocked = placement_blocker(key, pos)
 	if blocked != "":
 		return blocked
@@ -1137,6 +1153,20 @@ func city_plots(p) -> Array:
 	return _plot_cache[key]
 
 
+func outpost_plots(p) -> Array:
+	"""M8: the outpost plots beside forgotten towers p's team holds."""
+	var out = []
+	for i in range(tower_state.size()):
+		var holder = tower_holder(i)
+		if holder != null and holder.player != null and not Teams.is_enemy(holder.player, p):
+			out.append(MapGen.outpost_plot(tower_state[i].site.pos))
+	return out
+
+
+func free_outpost_plots(p, key: String) -> Array:
+	return outpost_plots(p).filter(func(pos): return not plot_taken(pos) and placement_blocker(key, pos) == "")
+
+
 func plot_taken(pos: Vector3) -> bool:
 	for b in get_tree().get_nodes_in_group("buildings"):
 		if b.is_alive() and b.global_position_yless.distance_to(pos * Vector3(1, 0, 1)) < 1.5:
@@ -1149,10 +1179,11 @@ func free_plots(p, key: String) -> Array:
 
 
 func plot_for(p, pos: Vector3, key: String, max_d = PLOT_SNAP):
-	"""The free plot of p's city nearest pos (within max_d), or null."""
+	"""The free plot nearest pos (within max_d), or null: a city plot, or an outpost plot for outposts."""
 	var best = null
 	var best_d = max_d
-	for plot in free_plots(p, key):
+	var plots = free_outpost_plots(p, key) if GameData.BUILDINGS[key].get("outpost", false) else free_plots(p, key)
+	for plot in plots:
 		var d = plot.distance_to(Vector3(pos.x, 0, pos.z))
 		if d <= best_d:
 			best_d = d
@@ -1286,6 +1317,7 @@ func _physics_process(delta):
 	_win_check_left = WIN_CHECK_INTERVAL
 	_camps_tick()
 	_boss_tick()
+	_wells_tick(WIN_CHECK_INTERVAL)
 	for p in players_by_slot.values():
 		if not p.defeated and p.bank == null:
 			p.rebalance_villagers()
@@ -1300,7 +1332,11 @@ func _physics_process(delta):
 				var holder = tower_holder(i)
 				if holder != null and holder.player != null and holder.player.has_method("treasury") and holder.player.treasury() == p:
 					towers += 1
-			p.supplies += GameData.PASSIVE_SUPPLIES + towers * GameData.TOWER_SUPPLIES
+			var camps = 0
+			for b in get_tree().get_nodes_in_group("buildings"):
+				if b.building_key == "supply_camp" and b.is_alive() and b.is_constructed() and b.player != null and b.player.has_method("treasury") and b.player.treasury() == p:
+					camps += GameData.BUILDINGS.supply_camp.supplies
+			p.supplies += GameData.PASSIVE_SUPPLIES + towers * GameData.TOWER_SUPPLIES + camps
 	for p in players_by_slot.values():
 		if not p.defeated and p.town_centers().is_empty():
 			_defeat(p)
