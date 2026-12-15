@@ -466,6 +466,8 @@ func _on_death_common():
 
 func _handle_unit_death():
 	_on_death_common()
+	if not puppet:
+		Passives.on_unit_died(self)  # Gothmog's souls
 	died_on_host.emit()
 	var match_node = get_tree().get_first_node_in_group("lotr_match") if is_inside_tree() else null
 	if match_node != null and not puppet:

@@ -35,6 +35,7 @@ func _ready():
 	await super()
 	auto_acquire = false  # heroes only fight when told to (or when attacked, see below)
 	home_position = global_position
+	Passives.attach(self)  # M6: the hero's passive (a permanent buff; re-attached on respawn)
 
 
 func is_alive():
@@ -387,6 +388,8 @@ func set_dead(value: bool):
 		if not puppet:
 			bm.clear_all(true)
 			rebuild_stats()
+	elif not puppet:
+		Passives.attach(self)
 	death_state_changed.emit(dead)
 
 

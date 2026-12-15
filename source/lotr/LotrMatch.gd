@@ -26,6 +26,7 @@ var lanes = []  # the road network (MapGen.build_lanes)
 var targets = []  # where squads can march: enemy bases, forgotten towers, jungle camps
 var tower_state = []  # per forgotten tower: {building, progress, claimer}; progress replicated
 var _tower_tick_left = 0.0
+var _lead_tick_left = 0.0
 var replicator = null
 var hud = null
 var hero_controller = null
@@ -1135,6 +1136,10 @@ func _physics_process(delta):
 	if _tower_tick_left <= 0.0:
 		_tower_tick_left = 0.25
 		_towers_tick(0.25)
+	_lead_tick_left -= delta
+	if _lead_tick_left <= 0.0:
+		_lead_tick_left = Leadership.TICK
+		Leadership.tick(self)
 	_win_check_left -= delta
 	if _win_check_left > 0.0:
 		return

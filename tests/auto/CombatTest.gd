@@ -85,6 +85,10 @@ func _ready():
 	get_tree().root.add_child.call_deferred(loader)
 
 
+var _passives_at_start = true
+var _missing_passives = []
+
+
 func check(name, condition, detail = ""):
 	_results.append([name, condition])
 	print("%s  %s %s" % ["PASS" if condition else "FAIL", name, detail])
@@ -168,6 +172,10 @@ func spell(attacker, target, amount, type = Combat.TRUE, tags = ["no_counter"]):
 
 # --- the test -----------------------------------------------------------------------------------
 func _run():
+	for ph in get_tree().get_nodes_in_group("heroes"):
+		if not ph.puppet and not ph.bm.has_key(Passives.KEY):
+			_passives_at_start = false
+			_missing_passives.append(ph.hero_key)
 	_test_stats()
 	_test_mitigation()
 	_test_add_types()
@@ -181,6 +189,8 @@ func _run():
 	_test_missiles()
 	_test_spells()
 	_test_data_tables()
+	_test_leadership()
+	_test_passives()
 	_test_score()
 
 
@@ -893,12 +903,12 @@ func _test_score():
 	var k0 = me.score.k
 	var d0 = e1.player.score.d
 	_match.remove_meta("first_blood")
-	spell(h, e1, 1.0e9)
+	spell(h, fresh(e1), 1.0e9)
 	check("score: a hero kill counts a kill and a death", me.score.k == k0 + 1 and e1.player.score.d == d0 + 1)
 	check("score: the first hero kill of the match is First Blood", events.size() >= 1 and events[-1].kind == "first_blood" and events[-1].killer == me.slot_index)
 	var e2 = enemy_hero()
 	if e2 != null:
-		spell(h, e2, 1.0e9)
+		spell(h, fresh(e2), 1.0e9)
 		check("score: a second kill within 10 s is a Double kill", events[-1].kind == "multi" and events[-1].text == "Double kill", str(events[-1]))
 	else:
 		check("score: a second enemy hero to kill", false)
@@ -907,7 +917,7 @@ func _test_score():
 	e1.hp = e1.hp_max
 	e1.player.score.streak = 3
 	advance(Score.MULTI_KILL_WINDOW + 1.0)
-	spell(h, e1, 1.0e9)
+	spell(h, fresh(e1), 1.0e9)
 	check("score: killing a hero on a 3-kill streak is a Shut down", events[-1].kind == "shut_down" and e1.player.score.streak == 0, str(events[-1]))
 	check("score: the scoreboard sums a team's kills", Score.team_kills(_match, me.team) >= me.score.k)
 	events.clear()
@@ -1016,3 +1026,131 @@ func _test_data_tables():
 				lairs_ok = false
 	check("objectives: lair creatures exist; the boss chain ends with the Balrog and repeats it",
 		lairs_ok and ObjectiveData.boss_at(2)["key"] == "balrog" and ObjectiveData.boss_at(7)["key"] == "balrog")
+
+
+# --- M6: leadership auras (combat/Leadership.gd) ---------------------------------------------------
+func _test_leadership():
+	var h = hero()
+	var saved_key = h.hero_key
+	h.hero_key = "aragorn"  # Aragorn leads every friendly horde: +25% damage
+	var near_troop = fresh(dummy_troop(false, 0.0))
+	var far_troop = fresh(dummy_troop(false, 0.0))
+	far_troop.global_position = h.global_position + Vector3(HeroKits.LEADERSHIP_RADIUS + 6.0, 0, 0)
+	var foe = fresh(dummy_troop(true, 1.0))
+	var before = near_troop.stats.attack_damage
+	Leadership.tick(_match)
+	near_troop.rebuild_stats()
+	check("leadership: a friendly horde near Aragorn deals 25% more",
+		near_troop.bm.has_key("lead_aragorn") and near(near_troop.stats.attack_damage, before * 1.25, 0.5),
+		"(%.1f -> %.1f)" % [before, near_troop.stats.attack_damage])
+	check("leadership: no aura out of range or on enemies",
+		not far_troop.bm.has_key("lead_aragorn") and not foe.bm.has_key("lead_aragorn"))
+	advance(Leadership.LINGER + 0.1, [near_troop])
+	near_troop.rebuild_stats()
+	check("leadership: the aura fades once it is not refreshed",
+		not near_troop.bm.has_key("lead_aragorn") and near(near_troop.stats.attack_damage, before, 0.5))
+	h.hero_key = "eowyn"  # leads no one
+	Leadership.tick(_match)
+	check("leadership: a hero without leadership gives no aura", not near_troop.bm.has_key("lead_eowyn"))
+	h.hero_key = saved_key
+	for u in [near_troop, far_troop, foe]:
+		u.queue_free()
+
+
+# --- M6: passives (combat/Passives.gd) ------------------------------------------------------------
+func _use_passive(h, key):
+	h.bm.remove_by_key(Passives.KEY)
+	h.hero_key = key
+	Passives.attach(h)
+	h.rebuild_stats()
+	return h.bm.get_buff(Passives.KEY)
+
+
+func _test_passives():
+	check("passives: every hero starts with its passive", _passives_at_start, str(_missing_passives))
+	var h = hero()
+	var saved_key = h.hero_key
+	var t = fresh(dummy_troop(true, 0.0))
+
+	# Théoden: consecutive hits on one target deal more
+	fresh(h)
+	_use_passive(h, "theoden")
+	var a = hp_lost(t, func(): Combat.deal_damage(h, t, 20.0, Combat.TRUE, Combat.BASIC, ["no_counter"]))
+	var b = hp_lost(t, func(): Combat.deal_damage(h, t, 20.0, Combat.TRUE, Combat.BASIC, ["no_counter"]))
+	check("Théoden: the second hit in a row deals more", b == a + 6, "(%d, %d)" % [a, b])
+
+	# Boromir: his hit marks, the 4th allied hit stuns; then immune
+	fresh(t)
+	_use_passive(h, "boromir")
+	Combat.deal_damage(h, t, 1.0, Combat.TRUE, Combat.BASIC, ["no_counter"])
+	var ally = dummy_troop(false, 1.0)
+	for i in range(3):
+		Combat.deal_damage(ally, t, 1.0, Combat.TRUE, Combat.BASIC, ["no_counter"])
+	check("Boromir: the 4th allied hit on his mark stuns", t.bm.has_type(Buff.STUN) and t.bm.has_key("concussion_immune"))
+	var p = h.bm.get_buff(Passives.KEY)
+	p._next_block = 0.0
+	var blocked = hp_lost(h, func(): Combat.deal_damage(t, h, 50.0, Combat.TRUE, Combat.BASIC, ["no_counter"]))
+	var second = hp_lost(h, func(): Combat.deal_damage(t, h, 50.0, Combat.TRUE, Combat.BASIC, ["no_counter"]))
+	check("Boromir: blocks the first hit, not the next", blocked == 0 and second > 0, "(%d, %d)" % [blocked, second])
+
+	# Uglúk: tempered armour and magic resist
+	fresh(h)
+	var armour_before = h.stats.armour
+	var mr_before = h.stats.magic_resist
+	_use_passive(h, "ugluk")
+	check("Uglúk: +armour and +20 magic resist", h.stats.armour > armour_before + 20.0 and near(h.stats.magic_resist, mr_before + 20.0, 0.5),
+		"(%.0f -> %.0f)" % [armour_before, h.stats.armour])
+
+	# Witch-king: hit marks, next hit detonates with grievous wounds; cheats death once
+	fresh(t)
+	_use_passive(h, "witch_king")
+	Combat.deal_damage(h, t, 1.0, Combat.TRUE, Combat.BASIC, ["no_counter"])
+	var marked = t.bm.has_key("morgul_mark")
+	Combat.deal_damage(h, t, 1.0, Combat.TRUE, Combat.BASIC, ["no_counter"])
+	check("Witch-king: the second hit detonates the mark with grievous wounds",
+		marked and not t.bm.has_key("morgul_mark") and t.bm.has_type(Buff.GRIEVOUS))
+	h.hp = 50
+	Combat.deal_damage(t, h, 5000.0, Combat.TRUE, Combat.SPELL, ["no_counter"])
+	check("Witch-king: survives a lethal blow once", h.is_alive() and h.hp == 1, "(hp %d)" % h.hp)
+	h.hp = h.stats.max_hp
+
+	# Lurtz: more damage to rooted targets
+	fresh(t)
+	fresh(h)
+	_use_passive(h, "lurtz")
+	var free_hit = hp_lost(t, func(): Combat.deal_damage(h, t, 100.0, Combat.TRUE, Combat.SPELL, ["no_counter"]))
+	t.bm.add(RootBuff.new(2.0), h)
+	var rooted_hit = hp_lost(t, func(): Combat.deal_damage(h, t, 100.0, Combat.TRUE, Combat.SPELL, ["no_counter"]))
+	check("Lurtz: 15% more damage to a rooted target", rooted_hit == 115 and free_hit == 100, "(%d, %d)" % [free_hit, rooted_hit])
+
+	# Gothmog: units dying nearby feed souls
+	fresh(t)
+	var lt = _use_passive(h, "gothmog")
+	var dmg_before = h.stats.attack_damage
+	for i in range(5):
+		Passives.on_unit_died(ally)
+	h.rebuild_stats()
+	check("Gothmog: deaths nearby add souls and damage", lt.souls == 5 and near(h.stats.attack_damage, dmg_before + 1.0, 0.1),
+		"(souls %d)" % lt.souls)
+
+	# Faramir: a hero takedown hastes him
+	fresh(h)
+	var rp = _use_passive(h, "faramir")
+	rp.on_kill(enemy_hero(), null)
+	check("Faramir: a hero takedown gives haste", h.bm.has_key("rangers_eye"))
+
+	# Éomer: a cast speeds up the next two attacks
+	var mp = _use_passive(h, "eomer")
+	h.bm.fire_cast("Q")
+	var flow = h.bm.has_key("marshal_flow")
+	Combat.deal_damage(h, t, 1.0, Combat.TRUE, Combat.BASIC, ["no_counter"])
+	Combat.deal_damage(h, t, 1.0, Combat.TRUE, Combat.BASIC, ["no_counter"])
+	check("Éomer: a cast speeds his next two attacks only", flow and not h.bm.has_key("marshal_flow") and mp.charges == 0)
+
+	h.bm.remove_by_key(Passives.KEY)
+	h.hero_key = saved_key
+	Passives.attach(h)
+	fresh(h)
+	h.hp = h.stats.max_hp
+	t.queue_free()
+	ally.queue_free()
