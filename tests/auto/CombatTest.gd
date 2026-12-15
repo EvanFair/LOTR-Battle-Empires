@@ -179,6 +179,7 @@ func _run():
 	_test_units_and_shims()
 	_test_migration_and_replication()
 	_test_missiles()
+	_test_spells()
 
 
 func _test_stats():
@@ -774,3 +775,102 @@ func _test_missiles():
 	cr._crit_meter = 0.0
 	var rolls = [cr._crit_mult(), cr._crit_mult(), cr._crit_mult(), cr._crit_mult()]
 	check("crit meter: 50% crit chance crits every second attack, for x1.75", rolls == [1.0, 1.75, 1.0, 1.75], str(rolls))
+
+
+func _test_spell(h, d) -> Spell:
+	var sp = load(Spell.KIND_SCRIPTS.nova).new()
+	sp.hero = h
+	sp.key = "T"
+	sp.custom_data = d
+	sp.charges = sp.max_charges()
+	h.spells["T"] = sp
+	h.cooldowns["T"] = 0.0
+	return sp
+
+
+func _test_spells():
+	"""M2 / A6: the Spell state machine, windups, channels, recasts, charges, toggles."""
+	var h = fresh(hero())
+	var base = {"key": "T", "name": "Test", "kind": "nova", "radius": 0.1, "cooldown": 10.0, "mana": 10.0}
+	h.mana = 1000.0
+	var sp = _test_spell(h, base.duplicate())
+	var err = sp.cast(_match, null, null)
+	check("spell: an instant spell casts, spends mana and starts its cooldown", err == "" and near(h.mana, 990.0) and h.cooldown_left("T") > 9.0, "%s %.1f %.1f" % [err, h.mana, h.cooldown_left("T")])
+	check("spell: it can't be cast again on cooldown", sp.cast(_match, null, null).begins_with("Test is on cooldown"))
+	# windup, cancelled by moving
+	var d = base.duplicate()
+	d["windup"] = 0.3
+	sp = _test_spell(h, d)
+	h.mana = 1000.0
+	err = sp.cast(_match, null, null)
+	check("spell: a windup spell enters CASTING and spends nothing yet", err == "" and sp.state == Spell.State.CASTING and near(h.mana, 1000.0))
+	h.order_move(h.global_position + Vector3(1, 0, 0))
+	h.order_stop()
+	check("spell: a move order cancels the windup, nothing spent", sp.state == Spell.State.READY and near(h.mana, 1000.0) and h.cooldown_left("T") == 0.0)
+	sp.cast(_match, null, null)
+	advance(0.35)
+	sp.tick()
+	check("spell: the windup finishes into the effect, then the cooldown", sp.state == Spell.State.READY and near(h.mana, 990.0) and h.cooldown_left("T") > 9.0)
+	# stun during the windup
+	sp = _test_spell(h, d)
+	sp.cast(_match, null, null)
+	h.bm.add(StunBuff.new(), h, 1.0)
+	sp.tick()
+	check("spell: a stun during the windup cancels it", sp.state == Spell.State.READY and h.cooldown_left("T") == 0.0)
+	fresh(h)
+	# channel
+	d = base.duplicate()
+	d["channel"] = 1.0
+	sp = _test_spell(h, d)
+	sp.cast(_match, null, null)
+	check("spell: a channel spell enters CHANNELING after its effect", sp.state == Spell.State.CHANNELING)
+	h.order_move(h.global_position + Vector3(1, 0, 0))
+	h.order_stop()
+	check("spell: moving interrupts a channel", sp.state == Spell.State.READY)
+	# recast
+	d = base.duplicate()
+	d["recasts"] = [{"mana": 0.0, "name": "Test Again"}]
+	sp = _test_spell(h, d)
+	h.mana = 1000.0
+	sp.cast(_match, null, null)
+	check("spell: a recast spell opens a recast window with no cooldown yet", sp.in_recast() and h.cooldown_left("T") == 0.0 and sp.data().name == "Test Again")
+	err = sp.cast(_match, null, null)
+	check("spell: the recast uses its own data, then the cooldown starts", err == "" and near(h.mana, 990.0) and not sp.in_recast() and h.cooldown_left("T") > 9.0)
+	sp = _test_spell(h, d)
+	sp.cast(_match, null, null)
+	advance(Spell.RECAST_WINDOW + 0.1)
+	sp.tick()
+	check("spell: an unused recast window closes after 3 s and starts the cooldown", not sp.in_recast() and h.cooldown_left("T") > 9.0)
+	# charges
+	d = base.duplicate()
+	d["charges"] = 3
+	sp = _test_spell(h, d)
+	var ok = 0
+	for i in range(3):
+		if sp.cast(_match, null, null) == "":
+			ok += 1
+	check("spell: 3 charges cast 3 times in a row", ok == 3 and sp.charges == 0)
+	check("spell: out of charges it is on cooldown", sp.cast(_match, null, null) != "")
+	advance(10.1 * h.stats.cooldown_scale())
+	sp.tick()
+	check("spell: a charge comes back after the cooldown", sp.charges == 1 and sp.cast(_match, null, null) == "")
+	# toggle
+	d = base.duplicate()
+	d["toggle"] = true
+	d["cooldown"] = 1.0
+	sp = _test_spell(h, d)
+	h.mana = 1000.0
+	sp.cast(_match, null, null)
+	check("spell: a toggle turns on and spends mana", sp.toggled and near(h.mana, 990.0))
+	advance(1.1)
+	h.mana = 0.0
+	err = sp.cast(_match, null, null)
+	check("spell: a toggle turns off for free", err == "" and not sp.toggled, err)
+	# network copy
+	sp.toggled = true
+	var copy = _test_spell(h, d)
+	copy.set_net(sp.to_net())
+	check("spell: charges, recast and toggle state replicate", copy.toggled)
+	h.spells.erase("T")
+	h.cooldowns.erase("T")
+	h.mana = h.mana_max

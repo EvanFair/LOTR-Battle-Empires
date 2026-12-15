@@ -1,5 +1,6 @@
 class_name HeroAbilities
-## Ability logic, keyed by the "kind" field in GameData.HEROES. Host only.
+## Generic ability effects, keyed by the "kind" field in GameData.HEROES. Host only.
+## A6: each learned ability is a Spell (combat/Spell.gd); its kind class calls these helpers.
 ## cast() returns "" on success or a reason the cast failed.
 ##
 ## Kinds: strike / execute_strike / pin_shot (one enemy), nova (around the hero),
@@ -27,52 +28,11 @@ static func aim(ability: Dictionary) -> Dictionary:
 
 
 static func cast(match_node, hero, key: String, target_pos, target_unit) -> String:
-	var base = hero.ability(key)
-	if base == null:
+	"""A6: casting goes through the hero's Spell object (state machine, recasts, charges, toggles).
+	The helpers below are the generic effects the kind classes in combat/spells/ call."""
+	if hero.ability(key) == null:
 		return "%s has no %s ability" % [hero.display_name, key]
-	if not hero.is_alive():
-		return "Your hero is dead"
-	var rank = hero.ability_rank(key)
-	if rank < 1:
-		return "Learn %s first (Ctrl+%s)" % [base.name, key]
-	var ability = GameData.ability_at_rank(base, rank)
-	if hero.cooldown_left(key) > 0.0:
-		return "%s is on cooldown (%ds)" % [ability.name, ceili(hero.cooldown_left(key))]
-	if hero.mana < ability.mana:
-		return "Not enough mana for %s" % ability.name
-	if not hero.status.can_cast:
-		return "You are stunned" if (hero.status.stunned or hero.status.airborne) else ("You are silenced" if hero.status.silenced else "You cannot cast right now")
-	var result = ""
-	match ability.kind:
-		"execute_strike", "strike", "pin_shot":
-			result = _strike(match_node, hero, ability, target_unit)
-		"nova":
-			result = _nova(match_node, hero, ability)
-		"ground_aoe":
-			result = _ground_aoe(match_node, hero, ability, target_pos)
-		"skillshot":
-			result = _skillshot(match_node, hero, ability, target_pos)
-		"dash":
-			result = _dash(hero, ability, target_pos)
-		"leap":
-			result = _leap(match_node, hero, ability, target_pos)
-		"buff_self":
-			result = _buff_self(hero, ability)
-		"rally_aura", "heal_allies":
-			result = _rally(match_node, hero, ability)
-		"summon":
-			result = _summon(match_node, hero, ability, target_pos)
-		"team_haste":
-			result = _team_haste(match_node, hero, ability)
-		_:
-			result = "Unknown ability"
-	if result == "":
-		hero.mana -= ability.mana
-		hero.cooldowns[key] = GameData.now() + ability.cooldown * hero.stats.cooldown_scale()
-		hero.notify_cast(ability.kind not in ["dash", "leap"])
-		hero.bm.fire_cast(key)
-		match_node.fx("cast", hero.global_position, hero.global_position)
-	return result
+	return hero.spell(key).cast(match_node, target_pos, target_unit)
 
 
 # --- effects ------------------------------------------------------------------------------------

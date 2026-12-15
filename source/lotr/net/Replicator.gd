@@ -199,13 +199,18 @@ func _send_slow():
 	var heroes = []
 	for h in get_tree().get_nodes_in_group("heroes"):
 		var cds = {}
+		var spells = {}
 		for a in h.abilities():
 			cds[a.key] = h.cooldown_left(a.key)
+			if h.spells.has(a.key):
+				var sn = h.spells[a.key].to_net()
+				if not sn.is_empty():
+					spells[a.key] = sn
 		heroes.append(
 			{
 				"id": h.net_id, "level": h.level, "xp": h.xp, "mana": h.mana, "mana_max": h.mana_max,
 				"hp_max": h.hp_max, "dead": h.dead, "respawn": max(0.0, h.respawn_at - now),
-				"cds": cds, "recall": h.recall_left(), "ranks": h.ranks,
+				"cds": cds, "spells": spells, "recall": h.recall_left(), "ranks": h.ranks,
 				"flags": h.status.to_mask(), "buffs": h.bm.to_net(), "stats": h.stats.to_net(),
 				"items": h.items.map(func(it): return [it.key, max(0.0, it.ready_at - now)]),
 			}
@@ -355,6 +360,8 @@ func _rpc_slow(players, heroes, buildings, squad_list, resources, towers = [], u
 		h.respawn_at = now + hd.respawn
 		for key in hd.cds:
 			h.cooldowns[key] = now + hd.cds[key]
+			if h.ability(key) != null:
+				h.spell(key).set_net(hd.get("spells", {}).get(key, []))
 		h.set_dead(hd.dead)
 		h.recall_until = now + hd.recall if hd.recall > 0.0 else 0.0
 		h.ranks = hd.ranks

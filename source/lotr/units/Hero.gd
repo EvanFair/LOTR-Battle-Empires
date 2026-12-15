@@ -19,6 +19,7 @@ var magic_resist = 0.0  # damage reduction fraction (stats.magic_resist is in po
 var dead = false
 var respawn_at = 0.0
 var cooldowns = {}  # ability key -> time (s) when ready again
+var spells = {}  # ability key -> Spell (A6), made on first use
 var ranks = {}  # ability key -> learned rank (0 = not learned)
 var items = []  # up to GameData.ITEM_SLOTS dicts: {key, ready_at}
 var pending_cast = null  # {key, target}: walking into range of a unit-target ability
@@ -87,6 +88,19 @@ func notify_cast(animate = true):
 	cancel_recall()
 	if animate and anim_driver != null:
 		anim_driver.play_cast()
+
+
+func spell(key: String) -> Spell:
+	if not spells.has(key):
+		spells[key] = Spell.make(self, key)
+	return spells[key]
+
+
+func is_casting() -> bool:
+	for s in spells.values():
+		if s.state == Spell.State.CASTING or s.state == Spell.State.CHANNELING:
+			return true
+	return false
 
 
 func cooldown_left(key: String) -> float:
@@ -281,6 +295,8 @@ func _physics_process(delta):
 		_recall_tick()
 	if pending_cast != null:
 		_pending_cast_tick()
+	for s in spells.values():
+		s.tick()
 	super(delta)
 
 
@@ -402,6 +418,8 @@ func _fx(kind):
 # --- recall -------------------------------------------------------------------------------------
 func order_move(position: Vector3):
 	cancel_recall()
+	for s in spells.values():
+		s.cancel()
 	super(position)
 
 
