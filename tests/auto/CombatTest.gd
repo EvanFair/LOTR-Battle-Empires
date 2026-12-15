@@ -192,6 +192,7 @@ func _run():
 	_test_leadership()
 	_test_passives()
 	_test_kits()
+	_test_summons_and_combos()
 	_test_score()
 
 
@@ -1318,3 +1319,49 @@ func _test_kits():
 	Passives.attach(h)
 	h.cooldowns.clear()
 	h.hp = h.hp_max
+
+
+func _test_summons_and_combos():
+	"""M6 part 3: summoned hordes carry their HeroKits.SUMMONS extras; two hordes merge into a combo."""
+	var h = hero()
+	SpatialGrid._built_frame = -1
+	var a = {"count": 2, "duration": 30.0, "range": 8.0, "unit_class": "infantry", "summon_name": "Army of the Dead", "horde": "army_of_the_dead"}
+	var before = get_tree().get_nodes_in_group("squadrons").size()
+	HeroAbilities._summon(_match, h, a, h.global_position + Vector3(3, 0, 0))
+	var squads = get_tree().get_nodes_in_group("squadrons")
+	var ghosts = squads[squads.size() - 1].members
+	var g = ghosts[0]
+	check("summons: the Army of the Dead is a horde with its extras", squads.size() == before + 1 and g.bm.has_key("fear_on_hit") and g.bm.has_key("summon_army_of_the_dead"))
+	var victim = _troop_near(true, Vector3(6, 0, 0))
+	Combat.deal_damage(g, victim, 5.0, Combat.PHYSICAL, Combat.BASIC)
+	check("summons: the ghosts' hits make troops flee", victim.status.feared)
+	var r = {"count": 1, "duration": 30.0, "range": 8.0, "unit_class": "special", "summon_name": "Rangers of Ithilien", "horde": "ithilien_rangers"}
+	HeroAbilities._summon(_match, h, r, h.global_position)
+	squads = get_tree().get_nodes_in_group("squadrons")
+	var ranger = squads[squads.size() - 1].members[0]
+	var hidden_at_once = ranger.status.stealthed
+	advance(1.3, [ranger])
+	check("summons: rangers hide once they stand still", not hidden_at_once and ranger.status.stealthed)
+	for sq in squads.slice(before):
+		for m in sq.members:
+			if is_instance_valid(m):
+				m.summon_expires_at = GameData.now()
+
+	# combo horde: infantry + archers of one faction
+	var f = _me.faction
+	var combo = HeroKits.combo_for(f, "infantry", "archer")
+	var inf = []
+	var arc = []
+	for i in range(2):
+		inf.append(_match.spawn_unit({"kind": "troop", "faction": f, "class": "infantry"}, h.global_position + Vector3(-4, 0, i), _me))
+		arc.append(_match.spawn_unit({"kind": "troop", "faction": f, "class": "archer"}, h.global_position + Vector3(-5, 0, i), _me))
+	var s_arc = _match.make_squadron(_me, "archer", arc, h.global_position)
+	var s_inf = _match.make_squadron(_me, "infantry", inf, h.global_position)
+	var hp0 = inf[0].hp_max
+	var err = _match._cmd_squad_combo({"player": _me.slot_index, "squads": [s_arc.squad_id, s_inf.squad_id]})
+	check("combo: infantry and archers merge into the faction's combo horde", err == "" and not combo.is_empty() and s_inf.combo == combo.get("name", "?") and s_inf.alive_members().size() == 4 and s_arc.is_queued_for_deletion(), "(%s %s)" % [err, s_inf.display_name])
+	check("combo: the merged soldiers get the combo bonus", arc[0].bm.has_key("combo_horde") and inf[0].hp_max > hp0, "(%.0f -> %.0f)" % [hp0, inf[0].hp_max])
+	var again = s_inf.combo_check(s_inf)
+	check("combo: a combo horde cannot merge again", again != "")
+	for u in inf + arc:
+		u.global_position = h.global_position + Vector3(50, 0, -50)

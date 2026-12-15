@@ -298,6 +298,11 @@ func _commands(parent, list: Array):
 	_btn(orow, "Hold (N)", _on_order.bind("hold"), "Stand still and fight what comes in range")
 	_btn(orow, "Return (J)", _on_order.bind("return"), "Go home to heal")
 	_btn(orow, "Follow (G)", _on_order.bind("follow"), "Follow your hero and attack what it attacks")
+	if list.size() == 2 and list[0].combo == "" and list[1].combo == "" and list[0].faction == list[1].faction:
+		var c = HeroKits.combo_for(list[0].faction, list[0].class, list[1].class)
+		if not c.is_empty():
+			var crow = _row(parent, "Combo")
+			_btn(crow, "Combine: %s" % c.name, _on_combo, "Merge the two hordes into a stronger %s (they must stand together)" % c.name)
 	var any_reinforce = false
 	for s in list:
 		any_reinforce = any_reinforce or s.can_reinforce
@@ -323,6 +328,10 @@ func _on_mode(m):
 	mode_requested.emit(m)
 	if auto_submit and match_node != null and match_node.hero_controller != null:
 		match_node.hero_controller._start_mode(m)
+
+
+func _on_combo():
+	_emit({"type": "squad_combo", "squads": ids.duplicate()})
 
 
 func _on_reinforce():

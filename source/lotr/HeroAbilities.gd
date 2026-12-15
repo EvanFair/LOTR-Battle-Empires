@@ -246,9 +246,13 @@ static func _summon(match_node, hero, ability, target_pos):
 			params["ghost"] = true
 		var unit = match_node.spawn_unit(params, pos, hero.player)
 		unit.summon_expires_at = GameData.now() + ability.duration
+		if ability.has("horde"):
+			SummonTraits.apply(unit, ability.horde)  # M6: the horde's extras
 		units.append(unit)
 	var squad = match_node.make_squadron(hero.player, ability.unit_class, units, hero.global_position)
 	squad.order_defend(where)
+	if ability.has("self_haste"):
+		hero.bm.add(HasteBuff.new(ability.self_haste - 1.0, ability.duration, 0.0, "summon_haste"), hero)
 	return ""
 
 

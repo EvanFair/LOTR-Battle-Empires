@@ -47,6 +47,7 @@ var auto_reinforce = true  # refill by itself when idle in the city (toggle)
 var reinforce_now = false  # one-off request from the Reinforce button
 var _reinforce_left = 0.0
 var reinforce_spent = 0  # Supplies spent on replacements so far
+var combo = ""  # M6: the combo horde this became ("Tower Guard"...), "" if none
 var _anchored = false
 var _engaged = false
 
@@ -565,4 +566,54 @@ func summary() -> Dictionary:
 		"banner": banner_unit.net_id if banner_unit != null and is_instance_valid(banner_unit) else 0,
 		"auto": auto_reinforce, "can_reinforce": reinforceable, "in_city": in_city(c),
 		"faction": faction(), "cclass": Formations.counter_class(self), "spear": Formations.is_spear(self),
+		"combo": combo,
 	}
+
+
+# --- combo hordes (M6, plan C5) -------------------------------------------------------------------
+const COMBO_REACH = 12.0
+
+
+func combo_check(other) -> String:
+	"""'' if this horde and other can merge into a combo horde."""
+	if other == null or other == self or not is_instance_valid(other):
+		return "Pick two hordes"
+	if other.player != player:
+		return "Both hordes must be yours"
+	if combo != "" or other.combo != "":
+		return "A combo horde cannot merge again"
+	if HeroKits.combo_for(faction(), unit_class, other.unit_class).is_empty():
+		return "These hordes do not combine"
+	if alive_members().is_empty() or other.alive_members().is_empty():
+		return "That horde is gone"
+	if center().distance_to(other.center()) > COMBO_REACH:
+		return "Bring the hordes together first"
+	return ""
+
+
+func combine(other) -> String:
+	"""Merge other into this horde as the faction's combo horde; other is freed."""
+	var err = combo_check(other)
+	if err != "":
+		return err
+	var c = HeroKits.combo_for(faction(), unit_class, other.unit_class)
+	var incoming = other.alive_members()
+	for m in incoming:
+		members.append(m)
+		_adopt(m)
+	max_size += other.max_size
+	other.members = []
+	combo = c.name
+	display_name = c.name
+	var bonus = HeroKits.COMBO_BONUS
+	for m in alive_members():
+		var b = StatModBuff.new("combo_horde", 0.0)
+		b.title = c.name
+		b.best_mult("max_hp", bonus.get("hp_mult", 1.0)).best_mult("attack_damage", bonus.get("damage_mult", 1.0))
+		var frac = m.hp / maxf(1.0, m.hp_max)
+		m.bm.add(b, m)
+		m.rebuild_stats()
+		m.hp = m.hp_max * frac
+	other.queue_free()
+	_assign_slots(alive_members(), 0.0, false)
+	return ""

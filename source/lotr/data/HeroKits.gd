@@ -305,3 +305,11 @@ static func leads(hero_key: String, faction: String, troop_class: String) -> boo
 	if l.has("classes") and not troop_class in l["classes"]:
 		return false
 	return true
+
+
+static func combo_for(faction: String, class_a: String, class_b: String) -> Dictionary:
+	"""The combo horde two hordes of these classes make (C5), or {}."""
+	for c in COMBOS:
+		if c.faction == faction and ((c.parts[0] == class_a and c.parts[1] == class_b) or (c.parts[0] == class_b and c.parts[1] == class_a)):
+			return c
+	return {}

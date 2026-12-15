@@ -94,6 +94,16 @@ func _think():
 var _form_left = 0.0
 
 
+func _combos():
+	"""M6: bots merge two of their hordes into a combo horde when they stand together."""
+	var mine = get_tree().get_nodes_in_group("squadrons").filter(func(s): return s.player == player and not s.is_queued_for_deletion())
+	for a in mine:
+		for b in mine:
+			if a != b and a.combo_check(b) == "":
+				_cmd({"type": "squad_combo", "squads": [a.squad_id, b.squad_id]})
+				return
+
+
 func _formations():
 	"""Bots pick formations for their hordes: pike wall when cavalry is near, charge for riders that
 	have infantry or archers to run down, fire arrows at buildings, otherwise the plain line."""
@@ -101,6 +111,7 @@ func _formations():
 	if _form_left > 0.0:
 		return
 	_form_left = 2.0
+	_combos()
 	for s in get_tree().get_nodes_in_group("squadrons"):
 		if s.player != player or s.state == s.State.RETURN:
 			continue

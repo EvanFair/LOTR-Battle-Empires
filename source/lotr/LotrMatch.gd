@@ -657,6 +657,7 @@ func _register_commands():
 	CommandBus.register("squad_formation", _cmd_squad_formation)
 	CommandBus.register("squad_stance", _cmd_squad_stance)
 	CommandBus.register("squad_reinforce", _cmd_squad_reinforce)
+	CommandBus.register("squad_combo", _cmd_squad_combo)
 	CommandBus.register("assign_villagers", _cmd_assign_villagers)
 	CommandBus.register("build", _cmd_build)
 	CommandBus.register("build_wall", _cmd_build_wall)
@@ -864,6 +865,16 @@ func _cmd_squad_stance(cmd):
 		if why != "":
 			err = why
 	return err
+
+
+func _cmd_squad_combo(cmd):
+	"""cmd: squads [a, b]. M6: two of your hordes of the right classes merge (HeroKits.COMBOS)."""
+	var squads = _owned_squads(cmd)
+	if squads.size() != 2:
+		return "Select the two hordes to combine"
+	if squads[1].unit_class == "infantry":
+		squads.reverse()  # the infantry horde keeps its banner and class
+	return squads[0].combine(squads[1])
 
 
 func _cmd_squad_reinforce(cmd):

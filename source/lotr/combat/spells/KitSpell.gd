@@ -412,7 +412,7 @@ func _team_charge(match_node, d, _target_pos):
 func _summon_horde(match_node, d, where):
 	var s = HeroKits.SUMMONS.get(d.horde, {})
 	var a = {"count": int(d.get("count", 5)), "range": 30.0, "duration": d.get("duration", 10.0),
-		"unit_class": s.get("class", "infantry"), "summon_name": s.get("name", d.name)}
+		"unit_class": s.get("class", "infantry"), "summon_name": s.get("name", d.name), "horde": d.horde}
 	return HeroAbilities._summon(match_node, hero, a, where)
 
 
