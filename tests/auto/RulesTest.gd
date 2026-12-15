@@ -360,11 +360,11 @@ func _run_step():
 			hero().cooldowns.clear()
 			hero().mana = hero().mana_max
 			var err = HeroAbilities.cast(_match, hero(), "Q", dummy.global_position, dummy)
-			check("Shield Bash stuns its target", err == "" and dummy.is_stunned(), "(%s)" % err)
+			check("Shield Bash stuns its target", err == "" and dummy.status.stunned, "(%s)" % err)
 			hero().hero_key = "witch_king"
 			hero().ranks["W"] = 1
 			err = HeroAbilities.cast(_match, hero(), "W", null, null)
-			check("Black Breath slows and weakens enemies around", err == "" and dummy.speed_mult < 1.0 and dummy.damage_mult < 1.0, "(%s speed %.2f dmg %.2f)" % [err, dummy.speed_mult, dummy.damage_mult])
+			check("Black Breath slows and weakens enemies around", err == "" and dummy.stats.move_speed < dummy.stats.base_move_speed and dummy.stats.mult_part[Stats.S.ATTACK_DAMAGE] < 1.0, "(%s speed %.2f dmg %.2f)" % [err, dummy.stats.move_speed, dummy.stats.mult_part[Stats.S.ATTACK_DAMAGE]])
 			hero().hero_key = "aragorn"
 			dummy.hp = 0
 			# Recall: refused at home, works in the field, broken by moving

@@ -47,9 +47,9 @@ func _run():
 	h.mana = h.mana_max * 0.35
 	h.cooldowns["Q"] = GameData.now() + 5.0
 	h.cooldowns["W"] = GameData.now() + 14.0
-	h.apply_buff("speed", 1.3, 30.0)
-	h.apply_buff("damage", 0.8, 30.0)
-	h.apply_buff("armor", 0.2, 30.0)
+	h.bm.add(StatModBuff.from_data("speed", 1.3, 30.0))
+	h.bm.add(StatModBuff.from_data("damage", 0.8, 30.0))
+	h.bm.add(StatModBuff.from_data("armor", 0.2, 30.0))
 	# put an ally and an enemy hero next to ours
 	var ally = null
 	var enemy = null

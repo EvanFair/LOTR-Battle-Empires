@@ -25,20 +25,6 @@ var squad = null
 var auto_acquire = true
 var aggro_range = 0.0  # 0 means use sight range
 var ranged = false
-# --- legacy shims: read-only mirrors of Stats / Status for older code and the HUD -----------------------
-# (written by _sync_from_stats; change a stat through a Buff or the Stats layers, not these)
-var armor = 0.0  # damage reduction fraction 0..0.9 (stats.armour is the real number, in points)
-var damage_mult = 1.0  # buff multiplier on attack_damage
-var attack_speed_mult = 1.0  # buff multiplier on attack speed
-var attack_speed_bonus = 0.0  # percent layers (items, haste) on attack speed
-var speed_bonus = 0.0  # percent layers on move speed
-var speed_mult = 1.0  # final move speed / (base * (1 + speed_bonus))
-var rooted_until = 0.0
-var stunned_until = 0.0
-var _base_armor = 0.0  # armour fraction before buffs
-var buffs:  # old {stat, mult, until} list, built from the BuffManager (HUD compatibility)
-	get:
-		return _legacy_buffs()
 var credit = {}  # hero instance id -> [hero, time]: who damaged / CC'd this unit (assist window)
 var support = {}  # hero instance id -> [hero, time]: allied heroes who healed / shielded this unit
 var last_credit = {}  # set when this unit is killed: {killer, assists}
@@ -166,25 +152,8 @@ func _physics_process(delta):
 
 
 # --- buffs, status and stats (see source/lotr/combat/) ------------------------------------------------------
-func apply_buff(stat: String, mult: float, duration: float, source = null):
-	"""Legacy shim: use bm.add(StatModBuff.from_data(stat, mult, duration), source)."""
-	var buff = StatModBuff.from_data(stat, mult, duration)
-	if buff != null:
-		bm.add(buff, source)
-
-
 func stun(duration: float, source = null):
 	bm.add(StunBuff.new(duration), source)
-
-
-func is_stunned() -> bool:
-	"""Legacy shim: read status.stunned / status.airborne (replicated to puppets too)."""
-	return status.stunned or status.airborne
-
-
-func is_rooted() -> bool:
-	"""Legacy shim: read status.can_move."""
-	return status.rooted or is_stunned()
 
 
 func mark_stats_dirty():
@@ -218,9 +187,6 @@ func _contribute_stats(_s):
 
 
 func _status_changed():
-	var now = GameData.now()
-	stunned_until = now + bm.longest_remaining(Buff.STUN | Buff.KNOCKUP) if (status.stunned or status.airborne) else 0.0
-	rooted_until = now + bm.longest_remaining(Buff.ROOT) if status.rooted else 0.0
 	if (status.stunned or status.airborne or status.rooted) and _movement != null and not puppet:
 		_movement.stop()
 	if not status.can_attack:
@@ -251,20 +217,12 @@ func _sync_from_stats(first = false):
 		else:
 			attack_damage += pre - _synced.ad
 		_synced.ad = pre
-		damage_mult = m
 		var r = s.attack_range
 		if first or not _synced.has("range"):
 			attack_range = r
 		else:
 			attack_range += r - _synced.range
 		_synced.range = r
-	attack_speed_mult = s.mult_part[Stats.S.ATTACK_SPEED]
-	attack_speed_bonus = s.pct_part[Stats.S.ATTACK_SPEED]
-	speed_bonus = s.pct_part[Stats.S.MOVE_SPEED]
-	var nominal = maxf(0.01, s.base_move_speed * (1.0 + speed_bonus))
-	speed_mult = s.move_speed / nominal if s.base_move_speed > 0.0 else 1.0
-	armor = s.armour_fraction()
-	_base_armor = Stats.fraction_from_points(s.armour_before_buffs)
 	_apply_speed()
 	_sync_extra(first)
 
@@ -273,35 +231,10 @@ func _sync_extra(_first):
 	pass
 
 
-func _legacy_buffs() -> Array:
-	var out = []
-	var now = GameData.now()
-	for b in bm.active:
-		if not b.active or b.remaining == INF:
-			continue
-		var until = now + b.remaining
-		if b is HasteBuff:
-			out.append({"stat": "speed", "mult": 1.0 + b.value, "until": until})
-		elif b is SlowBuff:
-			out.append({"stat": "speed", "mult": 1.0 - b.value, "until": until})
-		elif b is StatModBuff:
-			for m in b.mods:
-				var name = Stats.NAMES[m[0]]
-				if m[1] == "best_mult" and name in ["attack_damage", "attack_speed", "move_speed"]:
-					out.append({"stat": {"attack_damage": "damage", "attack_speed": "attack_speed", "move_speed": "speed"}[name], "mult": m[2], "until": until})
-				elif m[1] == "best_flat" and name == "armour":
-					out.append({"stat": "armor", "mult": Stats.fraction_from_points(m[2]), "until": until})
-	return out
-
-
 func apply_net_status(mask: int, net_buffs: Array):
-	"""Client puppets: status flags and buffs from the host's slow state (Replicator). The legacy
-	stunned_until / rooted_until mirrors are rebuilt from the replicated timers."""
+	"""Client puppets: status flags and buffs from the host's slow state (Replicator)."""
 	status.from_mask(mask)
 	bm.set_net(net_buffs)
-	var now = GameData.now()
-	stunned_until = now + bm.net_remaining(["stun", "knockup", "fear", "charm", "taunt"]) if status.is_hard_cc() else 0.0
-	rooted_until = now + bm.net_remaining(["root"]) if status.rooted else 0.0
 
 
 func buff_list() -> Array:
@@ -458,7 +391,7 @@ func _face(point: Vector3):
 
 func _apply_speed():
 	if _movement != null and _base_speed > 0.0 and not puppet:
-		_movement.speed = stats.move_speed if stats.move_speed > 0.0 else _base_speed * speed_mult * (1.0 + speed_bonus)
+		_movement.speed = stats.move_speed if stats.move_speed > 0.0 else _base_speed
 
 
 # --- stats ------------------------------------------------------------------------------------

@@ -212,14 +212,14 @@ func _test_stats():
 	check("stats: only the strongest buff and strongest debuff of a stat apply", near(s.move_speed, 10.0 * 1.5 * 0.6), "(%.2f)" % s.move_speed)
 	var h = hero()
 	var data = GameData.hero_stats_at_level(h.hero_key, 1)
-	check("hero stats seeded from GameData (hp, damage at level 1)", h.hp_max == data.hp and near(h.attack_damage * h.damage_mult, data.damage, 0.5), "(%d vs %d)" % [h.hp_max, data.hp])
+	check("hero stats seeded from GameData (hp, damage at level 1)", h.hp_max == data.hp and near(h.stats.attack_damage, data.damage, 0.5), "(%d vs %d)" % [h.hp_max, data.hp])
 	var before_items = h.stats.armour
 	var mr_before = h.stats.magic_resist
 	h.items.append({"key": "mithril", "ready_at": 0.0})
 	h.recompute_stats()
 	var expect = Stats.points_from_fraction(0.22)
 	check("items feed the temp layer: mithril adds armour and magic resist", near(h.stats.armour - before_items, expect, 0.1) and near(h.stats.magic_resist - mr_before, 20.0), "(+%.1f armour, +%.1f mr)" % [h.stats.armour - before_items, h.stats.magic_resist - mr_before])
-	check("legacy armor fraction mirrors armour points", near(h.armor, Stats.fraction_from_points(h.stats.armour), 0.001))
+	check("armour fraction matches armour points", near(h.stats.armour_fraction(), Stats.fraction_from_points(h.stats.armour), 0.001))
 	h.items.clear()
 	h.level = 4
 	h.recompute_stats()
@@ -394,9 +394,9 @@ func _test_cc():
 	var t = dummy_troop()
 	var us = [t]
 	t.bm.add(StunBuff.new(2.0), h)
-	check("stun sets status flags (can't move, attack or cast)", t.status.stunned and not t.status.can_move and not t.status.can_attack and not t.status.can_cast and t.is_stunned())
+	check("stun sets status flags (can't move, attack or cast)", t.status.stunned and not t.status.can_move and not t.status.can_attack and not t.status.can_cast and t.status.stunned)
 	advance(2.1, us)
-	check("stun expires and clears the flags", not t.status.stunned and t.status.can_attack and not t.is_stunned())
+	check("stun expires and clears the flags", not t.status.stunned and t.status.can_attack and not t.status.stunned)
 	# hard CC overwrites
 	t.bm.add(StunBuff.new(5.0), h)
 	t.bm.add(KnockupBuff.new(1.0), h)
@@ -615,19 +615,22 @@ func _test_lifesteal_and_credit():
 
 func _test_units_and_shims():
 	var t = dummy_troop()
-	var base_speed_mult = t.speed_mult
-	t.apply_buff("speed", 0.5, 4.0)
-	check("legacy apply_buff('speed', 0.5) is now a slow", t.bm.has_key("slow") and t.speed_mult < 1.0 and near(t.stats.move_speed, t.stats.base_move_speed * 0.5, 0.01))
-	t.apply_buff("damage", 1.25, 4.0)
-	check("legacy apply_buff('damage') multiplies attack damage", near(t.damage_mult, 1.25))
-	t.apply_buff("damage", 1.4, 4.0, hero())
-	check("two damage buffs: the strongest applies", near(t.damage_mult, 1.4))
-	t.apply_buff("armor", 0.3, 4.0)
-	check("legacy armour buff raises armour", t.armor > 0.29 and near(t.stats.armour, t.stats.armour_before_buffs + Stats.points_from_fraction(0.3), 0.01), "(%.2f)" % t.armor)
+	t.bm.add(StatModBuff.from_data("speed", 0.5, 4.0))
+	t.rebuild_stats()
+	check("from_data('speed', 0.5) is a slow", t.bm.has_key("slow") and near(t.stats.move_speed, t.stats.base_move_speed * 0.5, 0.01))
+	t.bm.add(StatModBuff.from_data("damage", 1.25, 4.0))
+	t.rebuild_stats()
+	check("from_data('damage') multiplies attack damage", near(t.stats.mult_part[Stats.S.ATTACK_DAMAGE], 1.25))
+	t.bm.add(StatModBuff.from_data("damage", 1.4, 4.0), hero())
+	t.rebuild_stats()
+	check("two damage buffs: the strongest applies", near(t.stats.mult_part[Stats.S.ATTACK_DAMAGE], 1.4))
+	t.bm.add(StatModBuff.from_data("armor", 0.3, 4.0))
+	t.rebuild_stats()
+	check("armour buff raises armour", t.stats.armour_fraction() > 0.29 and near(t.stats.armour, t.stats.armour_before_buffs + Stats.points_from_fraction(0.3), 0.01), "(%.2f)" % t.stats.armour_fraction())
 	var list = t.buff_list()
 	check("buff_list() entries carry key, icon, stacks, remaining, duration, negative", list.size() >= 3 and list[0].has_all(["key", "icon", "stacks", "remaining", "duration", "negative"]))
 	t.stun(1.0)
-	check("stun() shim sets stunned and stunned_until", t.is_stunned() and t.stunned_until > GameData.now())
+	check("stun() sets stunned with time left", t.status.stunned and t.bm.longest_remaining(Buff.STUN) > 0.0)
 	var net = t.bm.to_net()
 	check("to_net() is a compact [key, stacks, remaining, duration] list", net.size() >= 4 and net[0].size() == 4)
 	var mask = t.status.to_mask()
@@ -655,7 +658,7 @@ func _test_units_and_shims():
 	check("magic abilities (Saruman Q) are mitigated by magic resist", fireball_hp == int(round(85 * 0.5)), "(%d)" % fireball_hp)
 	h.hero_key = "boromir"
 	HeroAbilities.hit(h, target, {"kind": "strike", "damage": 0.0, "stun": 1.0})
-	check("ability hit() stuns through the BuffManager", target.is_stunned())
+	check("ability hit() stuns through the BuffManager", target.status.stunned)
 	h.hero_key = old_key
 
 
@@ -666,7 +669,7 @@ func _test_migration_and_replication():
 	var t = dummy_troop()
 	t.bm.add(StatModBuff.from_data("damage", 1.5, 4.0), hero())
 	t.rebuild_stats()
-	check("basic attacks read stats.attack_damage (buffs included)", near(t.stats.attack_damage, t.attack_damage * t.damage_mult, 0.01) and t.stats.mult_part[Stats.S.ATTACK_DAMAGE] > 1.49)
+	check("basic attacks read stats.attack_damage (buffs included)", near(t.stats.attack_damage, t.attack_damage * t.stats.mult_part[Stats.S.ATTACK_DAMAGE], 0.01) and t.stats.mult_part[Stats.S.ATTACK_DAMAGE] > 1.49)
 	# slow state: every non-hero unit with a status or buff is listed, clean ones are not
 	var rep = _match.replicator
 	var clean = dummy_troop(true, 2.0)
@@ -688,10 +691,10 @@ func _test_migration_and_replication():
 	p.puppet = true
 	p.apply_net_status(mask, net)
 	var keys = p.buff_list().map(func(e): return e.key)
-	check("puppet: replicated stun sets status and the stunned_until mirror", p.status.stunned and not p.status.can_move and p.is_stunned() and p.stunned_until > GameData.now() + 1.0)
+	check("puppet: replicated stun sets status", p.status.stunned and not p.status.can_move and not p.status.can_attack)
 	check("puppet: buff_list() shows the replicated buffs", keys.has("stun") and keys.has("mod_damage_up"))
 	p.apply_net_status(0, [])
-	check("puppet: an empty update clears status and buffs", not p.status.stunned and p.status.can_move and p.buff_list().is_empty() and p.stunned_until == 0.0)
+	check("puppet: an empty update clears status and buffs", not p.status.stunned and p.status.can_move and p.buff_list().is_empty())
 	p.puppet = false
 	p.bm.rebuild_status()
 	# hero stats for client HUDs

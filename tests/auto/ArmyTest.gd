@@ -302,7 +302,7 @@ func _run_step():
 		14:
 			var c = _data.C
 			var m = c.alive_members()[0]
-			check("rank 3: +15% damage", c.rank == 3 and m.attack_damage * m.damage_mult >= _data.dmg0 * 1.14, "(%.1f -> %.1f)" % [_data.dmg0, m.attack_damage * m.damage_mult])
+			check("rank 3: +15% damage", c.rank == 3 and m.stats.attack_damage >= _data.dmg0 * 1.14, "(%.1f -> %.1f)" % [_data.dmg0, m.stats.attack_damage])
 			# reinforce
 			c.auto_reinforce = false
 			var ms = c.alive_members()
