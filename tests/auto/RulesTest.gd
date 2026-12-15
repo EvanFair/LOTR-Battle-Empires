@@ -76,6 +76,9 @@ func building_ids() -> Array:
 
 
 func free_spot(key, near: Vector3, min_r = 6.0, max_r = 16.0):
+	if key in MapGen.PLOT_BUILDINGS:  # M8: city buildings go on the city's build plots
+		var plots = _match.free_plots(_me, key)
+		return plots[0] if not plots.is_empty() else null
 	for i in range(60):
 		var a = i * 0.7
 		var r = min_r + (i % 6) * (max_r - min_r) / 6.0

@@ -1480,6 +1480,7 @@ func _test_objectives():
 		check("bosses: the chain goes Fell Beast, Mûmak, Balrog, then repeats the Balrog", ObjectiveData.boss_at(1).key == "mumak" and ObjectiveData.boss_at(2).key == "balrog" and ObjectiveData.boss_at(5).key == "balrog")
 	_match.boss.next_at = INF
 	_test_tower_order(h)
+	_test_plots()
 	t.global_position = h.global_position + Vector3(50, 0, -50)
 	fresh(h)
 
@@ -1504,3 +1505,19 @@ func _test_tower_order(h):
 	lost_tc = hp_lost(tc, func(): spell(h, tc, 50.0))
 	check("towers: with one road's inner tower down the Town Center can be hit", not inner_t.is_alive() and lost_tc > 0, "(%d)" % lost_tc)
 	tc.hp = tc.hp_max
+
+
+func _test_plots():
+	var plots = _match.city_plots(_me)
+	var free = _match.free_plots(_me, "siege_works")
+	check("plots: the city has fixed build plots, all clear at the start", plots.size() >= 12 and free.size() == plots.size(), "(%d of %d free)" % [free.size(), plots.size()])
+	_me.add_resources({"gold": 5000})
+	var tcp = _me.town_centers()[0].global_position
+	var err = _match._cmd_build({"player": _me.slot_index, "building": "barracks", "pos": tcp})
+	check("plots: a barracks away from any plot is refused", "plot" in err, "(%s)" % err)
+	err = _match._cmd_build({"player": _me.slot_index, "building": "barracks", "pos": plots[0] + Vector3(1.5, 0, 1.0)})
+	check("plots: a click near a free plot builds on it", err == "" and _match.plot_taken(plots[0]), "(%s)" % err)
+	check("plots: a taken plot is no longer offered", not plots[0] in _match.free_plots(_me, "barracks"))
+	for b in _me.buildings("barracks"):
+		if not b.is_constructed():
+			b.cancel_construction()

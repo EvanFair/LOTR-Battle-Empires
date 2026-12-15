@@ -1031,6 +1031,11 @@ func _cmd_build(cmd):
 		return "You can only have %d %s" % [data.max, data.name]
 	if key == "storehouse" and GameData.now() < p.treasury().storehouse_ready_at:  # one cooldown per city
 		return "Storehouse can be rebuilt in %ds" % ceili(p.treasury().storehouse_ready_at - GameData.now())
+	if key in MapGen.PLOT_BUILDINGS:
+		var plot = plot_for(p, pos, key)
+		if plot == null:
+			return "Build the %s on an empty plot in your city" % data.name
+		pos = plot
 	var blocked = placement_blocker(key, pos)
 	if blocked != "":
 		return blocked
@@ -1105,6 +1110,54 @@ func _wall_spot_blocked(pos: Vector3) -> bool:
 		if r.global_position_yless.distance_to(pos) < 1.4:
 			return true
 	return false
+
+
+# --- build plots (M8, plan C6) ---------------------------------------------------------------------
+const PLOT_SNAP = 7.0  # a click this close to a free plot builds on it
+
+
+var _plot_cache = {}
+
+
+func city_plots(p) -> Array:
+	"""The city's fixed plots, less any that a starting tree, field or mine sits on (worked out once)."""
+	var key = p.slot_index if p is Object else p
+	if not _plot_cache.has(key):
+		var plots = []
+		var resources = get_tree().get_nodes_in_group("lotr_resources")
+		for plot in MapGen.city_plots(base_position(p)):
+			var clear = true
+			for r in resources:
+				if r.global_position_yless.distance_to(plot) < 4.0:
+					clear = false
+					break
+			if clear:
+				plots.append(plot)
+		_plot_cache[key] = plots
+	return _plot_cache[key]
+
+
+func plot_taken(pos: Vector3) -> bool:
+	for b in get_tree().get_nodes_in_group("buildings"):
+		if b.is_alive() and b.global_position_yless.distance_to(pos * Vector3(1, 0, 1)) < 1.5:
+			return true
+	return false
+
+
+func free_plots(p, key: String) -> Array:
+	return city_plots(p).filter(func(pos): return not plot_taken(pos) and placement_blocker(key, pos) == "")
+
+
+func plot_for(p, pos: Vector3, key: String, max_d = PLOT_SNAP):
+	"""The free plot of p's city nearest pos (within max_d), or null."""
+	var best = null
+	var best_d = max_d
+	for plot in free_plots(p, key):
+		var d = plot.distance_to(Vector3(pos.x, 0, pos.z))
+		if d <= best_d:
+			best_d = d
+			best = plot
+	return best
 
 
 func placement_blocker(key: String, pos: Vector3) -> String:

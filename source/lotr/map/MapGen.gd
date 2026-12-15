@@ -62,6 +62,40 @@ static func pit_sites() -> Array:
 	return [Vector3(c - 24.0, 0, c - 24.0), Vector3(c + 24.0, 0, c + 24.0)]
 
 
+# M8 (plan C6): fixed build plots around each Town Center, on two rings, clear of the three roads
+# out of the city (and their towers) and of the starting Village House. Same on host and clients.
+const PLOT_RINGS = [[10.5, 10], [17.0, 16]]  # [radius, plots on the full circle]
+const PLOT_ROAD_CLEARANCE = 5.0
+const PLOT_BUILDINGS = ["barracks", "archery_range", "stables", "storehouse", "blacksmith", "siege_works", "special_building"]
+
+
+static func city_plots(origin: Vector3) -> Array:
+	var c = Vector3(SIZE / 2.0, 0, SIZE / 2.0)
+	var to_c = (c - origin).normalized()
+	var base = atan2(to_c.z, to_c.x)
+	var house = origin - to_c * 6.0 + Vector3(to_c.z, 0, -to_c.x) * 3.0
+	var out = []
+	for ring in PLOT_RINGS:
+		var r = ring[0]
+		var n = ring[1]
+		for i in range(n):
+			var a = base + PI / n + TAU * i / n
+			var near_road = false
+			for road in [base - 0.9, base, base + 0.9]:
+				var off = absf(wrapf(a - road, -PI, PI))
+				if off < PI / 2.0 and sin(off) * r < PLOT_ROAD_CLEARANCE:
+					near_road = true
+			if near_road:
+				continue
+			var p = origin + Vector3(cos(a), 0, sin(a)) * r
+			if p.distance_to(house) < 5.5:
+				continue
+			if p.x < 4.0 or p.z < 4.0 or p.x > SIZE - 4.0 or p.z > SIZE - 4.0:
+				continue
+			out.append(p)
+	return out
+
+
 static func boss_site() -> Vector3:
 	"""M8: the boss pit on the long diagonal between the Troll pits, as far from both cities."""
 	var c = SIZE / 2.0

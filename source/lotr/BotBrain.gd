@@ -297,6 +297,9 @@ func _advance_build_order(tc, full) -> bool:
 
 
 func _find_spot(key, tc):
+	if key in MapGen.PLOT_BUILDINGS:  # M8: city buildings go on plots
+		var plots = _match.free_plots(player, key)
+		return plots[_rng.randi() % plots.size()] if not plots.is_empty() else null
 	var center = Vector3(MapGen.SIZE / 2.0, 0, MapGen.SIZE / 2.0)
 	var to_center = (center - tc.global_position).normalized()
 	var base_angle = atan2(to_center.z, to_center.x)
