@@ -779,32 +779,56 @@ var _shop_signature = ""
 
 
 func _refresh_shop_tab():
+	"""M7 shop (plan B8): owned items with Sell, Undo for the last buy, the hero's recommended build,
+	then every item by category. Prices credit owned components (ItemData.price_for)."""
 	var h = _hero()
 	if h == null:
 		return
 	var p = _match.local_player
-	var sig = "%d|%s|%d" % [p.treasury().supplies, str(h.items.map(func(it): return it.key)), int(h.dead)]
+	var owned = h.item_keys()
+	var sig = "%d|%s|%d|%s" % [p.treasury().supplies, str(owned), int(h.dead), str(h.last_buy.get("key", ""))]
 	if sig == _shop_signature:
 		return
 	_shop_signature = sig
 	for child in _shop_tab.get_children():
 		child.queue_free()
 	_label(_shop_tab, "Team Supplies: %d    Bags: %d/%d" % [p.treasury().supplies, h.items.size(), GameData.ITEM_SLOTS], 14, ACCENT)
+	if not h.last_buy.is_empty():
+		var undo = _button(_shop_tab, "Undo: %s (+%d)" % [GameData.ITEMS[h.last_buy.key].name, h.last_buy.cost], func(): _submit({"type": "undo_buy"}))
+		undo.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	for i in range(h.items.size()):
 		var data = GameData.ITEMS[h.items[i].key]
 		var slot = i
 		var sell = _button(_shop_tab, "Sell %s (+%d Supplies)" % [data.name, int(data.cost * GameData.SELL_REFUND)], func(): _submit({"type": "sell", "slot": slot}))
 		sell.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_shop_tab.add_child(HSeparator.new())
-	for key in GameData.SHOP_ORDER:
-		var data = GameData.ITEMS[key]
-		var b = _button(_shop_tab, "%s - %d gold" % [data.name, data.cost], func(): _submit({"type": "buy", "item": key}))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.icon = Icons.item(key)
-		b.add_theme_constant_override("icon_max_width", 26)
-		b.tooltip_text = data.desc
-		b.disabled = h.dead or p.treasury().supplies < data.cost or h.items.size() >= GameData.ITEM_SLOTS
-		_label(_shop_tab, data.desc, 11, Color(1, 1, 1, 0.65)).autowrap_mode = TextServer.AUTOWRAP_WORD
+	_label(_shop_tab, "Recommended for %s" % GameData.HEROES[h.hero_key].name, 13, ACCENT)
+	for key in ItemData.recommended(h.hero_key):
+		_shop_item_button(h, p, owned, key)
+	for cat in ["Consumables", "Attack", "Magic", "Defence", "Movement"]:
+		_shop_tab.add_child(HSeparator.new())
+		_label(_shop_tab, cat, 13, ACCENT)
+		for key in GameData.SHOP_ORDER:
+			if ItemData.category(key) == cat:
+				_shop_item_button(h, p, owned, key)
+
+
+func _shop_item_button(h, p, owned: Array, key: String):
+	var data = GameData.ITEMS[key]
+	var price = ItemData.price_for(key, owned)
+	var tier = "" if data.tier == 0 else "  (tier %d)" % data.tier
+	var have = "  [owned]" if key in owned else ""
+	var b = _button(_shop_tab, "%s - %d gold%s%s" % [data.name, price, tier, have], func(): _submit({"type": "buy", "item": key}))
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.icon = Icons.item(key)
+	b.add_theme_constant_override("icon_max_width", 26)
+	var tip = data.desc
+	var parts = data.get("from", [])
+	if not parts.is_empty():
+		tip += "\nMade from: " + ", ".join(parts.map(func(k): return GameData.ITEMS[k].name))
+	b.tooltip_text = tip
+	b.disabled = h.dead or p.treasury().supplies < price \
+		or ItemData.after_buying(key, owned).size() > GameData.ITEM_SLOTS
 
 
 var _upgrades_signature = ""

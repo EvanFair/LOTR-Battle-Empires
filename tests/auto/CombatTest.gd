@@ -193,6 +193,7 @@ func _run():
 	_test_passives()
 	_test_kits()
 	_test_summons_and_combos()
+	_test_items()
 	_test_score()
 
 
@@ -231,10 +232,11 @@ func _test_stats():
 	check("hero stats seeded from GameData (hp, damage at level 1)", h.hp_max == data.hp and near(h.stats.attack_damage, data.damage, 0.5), "(%d vs %d)" % [h.hp_max, data.hp])
 	var before_items = h.stats.armour
 	var mr_before = h.stats.magic_resist
-	h.items.append({"key": "mithril", "ready_at": 0.0})
+	var hp_before = h.stats.max_hp
+	h.items.append({"key": "mithril_coat", "ready_at": 0.0})
 	h.recompute_stats()
-	var expect = Stats.points_from_fraction(0.22)
-	check("items feed the temp layer: mithril adds armour and magic resist", near(h.stats.armour - before_items, expect, 0.1) and near(h.stats.magic_resist - mr_before, 20.0), "(+%.1f armour, +%.1f mr)" % [h.stats.armour - before_items, h.stats.magic_resist - mr_before])
+	var expect = Stats.points_from_fraction(0.2)
+	check("items feed the temp layer: Mithril Coat adds armour and health", near(h.stats.armour - before_items, expect, 0.1) and near(h.stats.max_hp - hp_before, 400.0) and near(h.stats.magic_resist, mr_before), "(+%.1f armour, +%.0f hp)" % [h.stats.armour - before_items, h.stats.max_hp - hp_before])
 	check("armour fraction matches armour points", near(h.stats.armour_fraction(), Stats.fraction_from_points(h.stats.armour), 0.001))
 	h.items.clear()
 	h.level = 4
@@ -1364,4 +1366,75 @@ func _test_summons_and_combos():
 	var again = s_inf.combo_check(s_inf)
 	check("combo: a combo horde cannot merge again", again != "")
 	for u in inf + arc:
+		u.global_position = h.global_position + Vector3(50, 0, -50)
+
+
+# --- M7: items -----------------------------------------------------------------------------------
+func _test_items():
+	var h = fresh(hero())
+	var p = h.player
+	h.items.clear()
+	h.last_buy = {}
+	h.recompute_stats()
+	p.add_resources({"gold": 6000})
+	h.buy_item("elven_blade")
+	h.buy_item("crit_shard")
+	var g1 = p.treasury().supplies
+	var err = h.buy_item("dunedain_edge")
+	var paid = g1 - p.treasury().supplies
+	check("items: an upgrade uses the owned parts and charges the difference", err == "" and h.item_keys() == ["dunedain_edge"] and paid == ItemData.price_for("dunedain_edge", ["elven_blade", "crit_shard"]), "(%s %s paid %d)" % [err, h.item_keys(), paid])
+	err = h.undo_buy()
+	var keys = h.item_keys()
+	check("items: Undo refunds the upgrade and gives the parts back", err == "" and keys.size() == 2 and "elven_blade" in keys and "crit_shard" in keys and p.treasury().supplies == g1, "(%s %s)" % [err, keys])
+	check("items: nothing left to undo after an Undo", h.undo_buy() != "")
+
+	h.items.clear()
+	for i in range(GameData.ITEM_SLOTS):
+		h.items.append({"key": "vitality_gem", "ready_at": 0.0})
+	check("items: six slots, and a seventh item is refused", GameData.ITEM_SLOTS == 6 and h.buy_item("lembas") != "")
+	var hp_full = h.stats.max_hp
+	h.recompute_stats()
+	check("items: flat health stacks", h.stats.max_hp > hp_full + 6 * 90 - 1.0, "(%.0f)" % h.stats.max_hp)
+
+	h.items.clear()
+	h.recompute_stats()
+	var speed0 = h.stats.move_speed
+	for i in range(3):
+		h.items.append({"key": "windrunner_boots", "ready_at": 0.0})
+	h.recompute_stats()
+	check("items: item move speed is capped at +30%", near(h.stats.move_speed, speed0 * ItemData.MOVE_SPEED_CAP, 0.05), "(%.2f -> %.2f)" % [speed0, h.stats.move_speed])
+
+	h.items = [{"key": "morgul_fang", "ready_at": 0.0}]
+	h.recompute_stats()
+	var victim = _troop_near(true, Vector3(2, 0, 0))
+	Combat.deal_damage(h, victim, 5.0, Combat.PHYSICAL, Combat.BASIC)
+	check("items: Morgul Fang hits cut the target's healing", h.bm.has_key("item_on_hit") and victim.bm.has_type(Buff.GRIEVOUS))
+	h.items.clear()
+	h.recompute_stats()
+	check("items: the on-hit effect goes when the item is sold", not h.bm.has_key("item_on_hit"))
+
+	var sneak = _troop_near(true, Vector3(4, 0, 0))
+	sneak.bm.add(StealthBuff.new(30.0), sneak)
+	var hidden = sneak.status.stealthed and not sneak.status.revealed
+	h.items = [{"key": "phial_galadriel", "ready_at": 0.0}]
+	h.recompute_stats()
+	err = h.use_item(0)
+	check("items: the Phial reveals hidden enemies nearby", hidden and err == "" and sneak.status.revealed, "(%s)" % err)
+	check("items: an active item then recharges", h.use_item(0).contains("recharging"))
+
+	h.items = [{"key": "palantir_shard", "ready_at": 0.0}]
+	var spot = h.global_position + Vector3(30, 0, 30)
+	err = h.use_item(0, spot)
+	var wards = get_tree().get_nodes_in_group("vision_wards")
+	var ward_ok = wards.size() == 1 and wards[0].global_position.distance_to(Vector3(spot.x, 0, spot.z)) < 0.5 and wards[0].is_revealing()
+	advance(6.0)
+	check("items: the Palantir Shard sees a distant spot for a few seconds", err == "" and ward_ok and not wards[0].is_revealing(), "(%s %d)" % [err, wards.size()])
+
+	h.items = [{"key": "lembas", "ready_at": 0.0}]
+	h.hp = int(h.hp_max * 0.5)
+	var hp_before = h.hp
+	err = h.use_item(0)
+	check("items: Lembas heals and is used up", err == "" and h.hp > hp_before and h.items.is_empty())
+	h.recompute_stats()
+	for u in [victim, sneak]:
 		u.global_position = h.global_position + Vector3(50, 0, -50)

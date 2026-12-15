@@ -26,11 +26,21 @@ const BY_ABILITY = {
 	"Ithilien Stealth": ["roster", 6, 2], "Rangers of Ithilien": ["skills", 2, 3],
 	"Riders of the Mark": ["roster", 2, 3], "Uruk Ambush": ["skills", 0, 3],
 }
+# M7 items: painted art first (assets/art/items, named after the v3 items), then OMB icons
+const ITEM_ART = {
+	"rohan_boots": "horse_rohan", "windrunner_boots": "horse_rohan",
+	"dunedain_edge": "westernesse", "anduril_shards": "westernesse",
+	"guardian_crest": "dwarf_mail", "dwarven_bulwark": "dwarf_mail", "mithril_coat": "mithril",
+	"phial_galadriel": "phial", "istari_focus": "phial",
+}
 const ITEMS = {
-	"lembas": "vitality-gem", "athelas": "vitality-gem", "horse_rohan": "trail-boots",
-	"elven_blade": "ember-blade", "westernesse": "ember-blade", "dwarf_mail": "guardian-crest",
-	"mithril": "guardian-crest", "ring_barahir": "focus-charm", "phial": "focus-charm",
-	"horn_mark": "swift-grip",
+	"lembas": "vitality-gem", "athelas": "vitality-gem", "rohan_boots": "trail-boots",
+	"windrunner_boots": "trail-boots", "elven_blade": "ember-blade", "dunedain_edge": "ember-blade",
+	"anduril_shards": "ember-blade", "morgul_fang": "ember-blade", "swift_grip": "swift-grip",
+	"crit_shard": "swift-grip", "siphon_stone": "vitality-gem", "vitality_gem": "vitality-gem",
+	"focus_charm": "focus-charm", "istari_focus": "focus-charm", "palantir_shard": "focus-charm",
+	"guardian_crest": "guardian-crest", "dwarven_bulwark": "guardian-crest",
+	"mithril_coat": "guardian-crest", "ring_barahir": "focus-charm", "phial_galadriel": "focus-charm",
 }
 
 static var _cache = {}
@@ -73,7 +83,7 @@ static func ability(a: Dictionary) -> Texture2D:
 
 
 static func item(key: String) -> Texture2D:
-	var tex = art("items", key)
+	var tex = art("items", ITEM_ART.get(key, key))
 	if tex != null:
 		return tex
 	var path = "res://assets/omoba/icons/item/%s-32@2x.png" % ITEMS.get(key, "vitality-gem")

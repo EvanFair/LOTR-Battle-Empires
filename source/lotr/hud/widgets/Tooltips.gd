@@ -161,25 +161,55 @@ static func ability(h, a: Dictionary) -> Control:
 
 
 # --- items ----------------------------------------------------------------------------------------
-static func item(key: String, owned_slot = -1) -> Control:
+const ITEM_STAT_NAMES = {
+	"hp": "health", "mana": "mana", "mana_regen": "mana per second", "hp_regen": "health per second",
+	"damage_mult": "damage", "attack_speed_mult": "attack speed", "speed_mult": "movement speed",
+	"armor_add": "armour", "ability_haste_mult": "ability recharge", "crit_chance": "critical chance",
+	"lifesteal": "lifesteal", "tenacity": "tenacity", "ap": "ability power", "mr": "magic resist",
+}
+
+
+static func item_stat_line(s: String, v) -> String:
+	var shown = "+%s" % num(v)
+	if s.ends_with("_mult"):
+		shown = "+%d%%" % int(round((v - 1.0) * 100.0))
+	elif s in ["armor_add", "crit_chance", "lifesteal", "tenacity"]:
+		shown = "+%d%%" % int(round(v * 100.0))
+	return "%s %s" % [shown, colorize(ITEM_STAT_NAMES.get(s, s))]
+
+
+static func item(key: String, owned_slot = -1, price = -1) -> Control:
+	"""Stats, description, build tree (made from / builds into) and price after owned parts."""
 	var d = GameData.ITEMS[key]
 	var text = ""
 	var stats = d.get("stats", {})
-	var names = {"damage": "attack damage", "hp": "health", "armor": "armor", "mana": "mana", "mana_regen": "mana per second", "speed": "movement speed", "attack_speed": "attack speed"}
 	for s in stats:
-		var v = stats[s]
-		var shown = ("+%d%%" % int(round(v * 100.0))) if s in ["armor", "speed", "attack_speed"] else "+%s" % num(v)
-		text += "%s %s\n" % [shown, colorize(names.get(s, s))]
+		text += item_stat_line(s, stats[s]) + "\n"
 	if text != "":
 		text += "\n"
-	var desc = d.desc
-	text += colorize(desc).replace("Use:", "[color=#e8c24a]Use:[/color]")
+	text += colorize(d.desc).replace("Use:", "[color=#e8c24a]Use:[/color]")
 	if d.has("active"):
 		text += "\n[color=#8fa0b8]Cooldown:[/color] %s s" % num(d.active.cooldown)
+	var parts = d.get("from", [])
+	if not parts.is_empty():
+		var names = []
+		for part in parts:
+			names.append(GameData.ITEMS[part].name)
+		text += "\n\n[color=#8fa0b8]Made from:[/color] %s" % ", ".join(names)
+	var into = ItemData.builds_into(key)
+	if not into.is_empty():
+		var names = []
+		for k in into:
+			names.append(GameData.ITEMS[k].name)
+		text += "\n[color=#8fa0b8]Builds into:[/color] %s" % ", ".join(names)
 	if owned_slot >= 0:
-		text += "\n\n[color=#e8c24a]Key %d to use[/color]" % (owned_slot + 5) if (d.get("consumable", false) or d.has("active")) else ""
+		if (d.get("consumable", false) or d.has("active")) and owned_slot < 4:
+			text += "\n\n[color=#e8c24a]Key %d to use[/color]" % (owned_slot + 5)
 		text += "\n[color=#8a8a90]Sells for %d[/color]" % int(d.cost * GameData.SELL_REFUND)
-	return make(d.name, "%d" % d.cost, text, 320.0)
+	var right = "%d" % d.cost
+	if price >= 0 and price != d.cost:
+		right = "%d (%d with your parts)" % [d.cost, price]
+	return make(d.name, right, text, 340.0)
 
 
 # --- stats ----------------------------------------------------------------------------------------

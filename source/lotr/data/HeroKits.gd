@@ -184,7 +184,7 @@ const KITS = {
 	"shelob": {
 		"omb": "veilstalker", "role": "assassin",
 		"passive": {"name": "Venom", "kind": "poison", "dps": 8, "duration": 3.0, "stealth_regen": 0.02,
-			"fears": ["phial"],
+			"fears": ["phial_galadriel"],
 			"desc": "Basic attacks poison; she regenerates while hidden. The Phial makes her flee."},
 		"abilities": {
 			"Q": {"name": "Sting", "kind": "spike_volley", "cooldown": 7.0, "mana": 40,

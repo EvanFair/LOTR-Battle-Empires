@@ -454,7 +454,11 @@ func use_item(slot: int):
 	var h = hero()
 	if h == null or slot >= h.items.size():
 		return
-	_submit({"type": "use_item", "slot": slot})
+	var cmd = {"type": "use_item", "slot": slot}
+	var point = _mouse_ground()
+	if point != null:
+		cmd["pos"] = point  # aims a far-sight item (Palantir Shard); others ignore it
+	_submit(cmd)
 
 
 func learn_ability(key: String):

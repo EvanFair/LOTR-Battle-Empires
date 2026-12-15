@@ -41,7 +41,7 @@ func _run():
 	# a few levels, items, one learned rank per ability
 	h.add_xp(560)
 	h.ranks = {"Q": 2, "W": 1, "E": 1}
-	h.items = [{"key": "elven_blade", "ready_at": 0.0}, {"key": "horn_mark", "ready_at": GameData.now() + 22.0}, {"key": "lembas", "ready_at": 0.0}]
+	h.items = [{"key": "elven_blade", "ready_at": 0.0}, {"key": "phial_galadriel", "ready_at": GameData.now() + 22.0}, {"key": "lembas", "ready_at": 0.0}]
 	h.recompute_stats()
 	h.hp = int(h.hp_max * 0.62)
 	h.mana = h.mana_max * 0.35
@@ -96,7 +96,7 @@ func _run():
 	var tips = []
 	tips.append(Tooltips.ability(h, h.ability("Q")))
 	tips.append(Tooltips.ability(h, h.ability("R")))
-	tips.append(Tooltips.item("horn_mark", 1))
+	tips.append(Tooltips.item("phial_galadriel", 1))
 	var x = 330.0
 	for t in tips:
 		root.add_child(t)

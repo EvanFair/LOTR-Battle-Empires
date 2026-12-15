@@ -23,6 +23,8 @@ var spells = {}  # ability key -> Spell (A6), made on first use
 var _spells_for = ""  # hero_key the spells were made for
 var ranks = {}  # ability key -> learned rank (0 = not learned)
 var items = []  # up to GameData.ITEM_SLOTS dicts: {key, ready_at}
+var last_buy = {}  # M7 shop Undo: {key, cost, removed, at}
+const UNDO_WINDOW = 20.0
 var pending_cast = null  # {key, target}: walking into range of a unit-target ability
 var home_position = Vector3.ZERO
 var recall_until = 0.0  # > 0 while channelling Recall
@@ -165,6 +167,8 @@ func item_bonus(stat: String) -> float:
 
 func recompute_stats():
 	"""Level, items and buffs into Stats (keeps current HP/mana, adding any max increase)."""
+	if bm != null:
+		ItemEffects.sync(self)
 	rebuild_stats()
 
 
@@ -190,10 +194,11 @@ func _seed_stats():
 
 
 func _contribute_stats(s):
-	"""Items into the temp layer (old item stat keys: hp, mana, mana_regen, damage, attack_speed and
-	speed are fractions/flats as before; armor is a damage-reduction fraction capped at 60%;
-	mr, ap, armour, hp_regen, lifesteal, tenacity, ability_haste and crit are the v4 additions)."""
+	"""Items into the temp layer (M7, ItemData keys): *_mult add their percent (two +12% items give
+	+24%), armor_add is a damage-reduction fraction (total capped at 60%), ability_haste_mult turns
+	into haste points, flat keys add. Item move speed is capped at ItemData.MOVE_SPEED_CAP."""
 	var armor_fraction = 0.0
+	var speed_pct = 0.0
 	for it in items:
 		var st = GameData.ITEMS[it.key].get("stats", {})
 		for k in st:
@@ -207,16 +212,14 @@ func _contribute_stats(s):
 					s.add_flat(Stats.S.MANA_REGEN, v)
 				"hp_regen":
 					s.add_flat(Stats.S.HP_REGEN, v)
-				"damage":
-					s.add_flat(Stats.S.ATTACK_DAMAGE, v)
-				"attack_speed":
-					s.add_percent(Stats.S.ATTACK_SPEED, v)
-				"speed":
-					s.add_percent(Stats.S.MOVE_SPEED, v)
-				"armor":
+				"damage_mult":
+					s.add_percent(Stats.S.ATTACK_DAMAGE, v - 1.0)
+				"attack_speed_mult":
+					s.add_percent(Stats.S.ATTACK_SPEED, v - 1.0)
+				"speed_mult":
+					speed_pct += v - 1.0
+				"armor_add":
 					armor_fraction += v
-				"armour":
-					s.add_flat(Stats.S.ARMOUR, v)
 				"mr":
 					s.add_flat(Stats.S.MAGIC_RESIST, v)
 				"ap":
@@ -225,10 +228,12 @@ func _contribute_stats(s):
 					s.add_flat(Stats.S.LIFESTEAL, v)
 				"tenacity":
 					s.add_flat(Stats.S.TENACITY, v)
-				"ability_haste":
-					s.add_flat(Stats.S.ABILITY_HASTE, v)
-				"crit":
+				"ability_haste_mult":
+					s.add_flat(Stats.S.ABILITY_HASTE, (v - 1.0) * 100.0)
+				"crit_chance":
 					s.add_flat(Stats.S.CRIT_CHANCE, v)
+	if speed_pct > 0.0:
+		s.add_percent(Stats.S.MOVE_SPEED, minf(speed_pct, ItemData.MOVE_SPEED_CAP - 1.0))
 	if armor_fraction > 0.0:
 		s.add_flat(Stats.S.ARMOUR, Stats.points_from_fraction(minf(0.6, armor_fraction)))
 
@@ -252,17 +257,66 @@ func _sync_extra(first):
 
 
 # --- items (host) ---------------------------------------------------------------------------------
+func item_keys() -> Array:
+	var out = []
+	for it in items:
+		out.append(it.key)
+	return out
+
+
+func item_price(key: String) -> int:
+	"""What this hero pays for key now (owned components credited, plan E1)."""
+	return ItemData.price_for(key, item_keys())
+
+
 func buy_item(key: String) -> String:
 	if not GameData.ITEMS.has(key):
 		return "No such item"
 	var data = GameData.ITEMS[key]
-	if items.size() >= GameData.ITEM_SLOTS:
+	var owned = item_keys()
+	var after = ItemData.after_buying(key, owned)
+	if after.size() > GameData.ITEM_SLOTS:
 		return "Your bags are full (%d items). Sell something first" % GameData.ITEM_SLOTS
-	if not player.has_resources({"gold": data.cost}):
-		return player.missing_text({"gold": data.cost})
-	player.subtract_resources({"gold": data.cost})
-	player.log_spend(data.name, data.cost)
+	var cost = ItemData.price_for(key, owned)
+	if not player.has_resources({"gold": cost}):
+		return player.missing_text({"gold": cost})
+	player.subtract_resources({"gold": cost})
+	player.log_spend(data.name, cost)
+	var used = []
+	for part in data.get("from", []):
+		for i in range(items.size()):
+			if items[i].key == part and not i in used:
+				used.append(i)
+				break
+	var removed = []
+	used.sort()
+	used.reverse()
+	for i in used:
+		removed.append(items[i])
+		items.remove_at(i)
 	items.append({"key": key, "ready_at": 0.0})
+	last_buy = {"key": key, "cost": cost, "removed": removed, "at": GameData.now()}
+	recompute_stats()
+	return ""
+
+
+func undo_buy() -> String:
+	"""Undo the last purchase (full refund, components back) if nothing changed since (plan B8)."""
+	if last_buy.is_empty():
+		return "Nothing to undo"
+	var idx = -1
+	for i in range(items.size() - 1, -1, -1):
+		if items[i].key == last_buy.key:
+			idx = i
+			break
+	if idx < 0 or GameData.now() - last_buy.at > UNDO_WINDOW:
+		last_buy = {}
+		return "Too late to undo"
+	items.remove_at(idx)
+	for it in last_buy.removed:
+		items.append(it)
+	player.add_resources({"gold": last_buy.cost})
+	last_buy = {}
 	recompute_stats()
 	return ""
 
@@ -273,11 +327,13 @@ func sell_item(slot: int) -> String:
 	var data = GameData.ITEMS[items[slot].key]
 	player.add_resources({"gold": int(data.cost * GameData.SELL_REFUND)})
 	items.remove_at(slot)
+	last_buy = {}
 	recompute_stats()
 	return ""
 
 
-func use_item(slot: int) -> String:
+func use_item(slot: int, pos = null) -> String:
+	"""Consumables heal and vanish; actives run ItemEffects (pos aims far_sight)."""
 	if slot < 0 or slot >= items.size():
 		return "Nothing in that slot"
 	var it = items[slot]
@@ -288,6 +344,7 @@ func use_item(slot: int) -> String:
 		Combat.heal(self, self, float(use.get("heal", 0)))
 		mana = min(mana_max, mana + use.get("mana", 0.0))
 		items.remove_at(slot)
+		last_buy = {}
 		_fx("respawn")
 		return ""
 	if not data.has("active"):
@@ -295,18 +352,11 @@ func use_item(slot: int) -> String:
 	if now < it.ready_at:
 		return "%s is recharging (%ds)" % [data.name, ceili(it.ready_at - now)]
 	var a = data.active
-	for u in get_tree().get_nodes_in_group("units"):
-		if not u.is_alive() or u.unit_kind not in ["hero", "troop"] or not Teams.is_ally(u.player, player):
-			continue
-		if u.global_position.distance_to(global_position) > a.radius:
-			continue
-		if a.has("heal"):
-			Combat.heal(self, u, float(a.heal))
-		if a.has("stat"):
-			u.bm.add(StatModBuff.from_data(a.stat, a.mult, a.duration), self)
+	var err = ItemEffects.use_active(self, a, pos)
+	if err != "":
+		return err
 	it.ready_at = now + a.cooldown
-	var match_node = get_tree().get_first_node_in_group("lotr_match")
-	match_node.fx("nova", global_position, global_position + Vector3(a.radius, 0, 0))
+	last_buy = {}
 	return ""
 
 

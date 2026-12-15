@@ -397,24 +397,35 @@ func _order_nearby_squads(hero, order, target):
 			_cmd({"type": "squad_order", "squad": s.squad_id, "order": order, "target": target.net_id})
 
 
-const BUILD_FIGHTER = ["horse_rohan", "elven_blade", "dwarf_mail", "westernesse"]
-const BUILD_CASTER = ["horse_rohan", "ring_barahir", "dwarf_mail", "phial"]
-
-
 func _shop(hero):
-	if not player.in_base(hero.global_position) or hero.items.size() >= GameData.ITEM_SLOTS:
+	"""M7: follow the hero's recommended build (ItemData.RECOMMENDED), buying components on the way
+	when the finished item is not affordable yet. Owned components are credited by price_for."""
+	if not player.in_base(hero.global_position):
 		return
-	var caster = GameData.HEROES[hero.hero_key].role in ["Caster", "Enchanter"]
-	var plan = BUILD_CASTER if caster else BUILD_FIGHTER
-	var owned = hero.items.map(func(it): return it.key)
-	for key in plan:
+	var owned = hero.item_keys()
+	# keep enough Gold for Age III and research once the Kingdom Age is reached
+	var reserve = 100 if player.age >= 2 else 0
+	var gold = player.treasury().supplies - reserve
+	for key in ItemData.recommended(hero.hero_key):
 		if key in owned:
 			continue
-		# keep enough Gold for Age III and research once the Kingdom Age is reached
-		var reserve = 100 if player.age >= 2 else 0
-		if player.treasury().supplies - reserve >= GameData.ITEMS[key].cost:
-			_cmd({"type": "buy", "item": key})
+		var pick = _affordable_step(key, owned, gold)
+		if pick != "" and ItemData.after_buying(pick, owned).size() <= GameData.ITEM_SLOTS:
+			_cmd({"type": "buy", "item": pick})
 		return
+
+
+func _affordable_step(key: String, owned: Array, gold: int) -> String:
+	"""key itself if affordable, else the first affordable part on its build path ("" if none)."""
+	if ItemData.price_for(key, owned) <= gold:
+		return key
+	for part in GameData.ITEMS[key].get("from", []):
+		if part in owned:
+			continue
+		var step = _affordable_step(part, owned, gold)
+		if step != "":
+			return step
+	return ""
 
 
 func _learn_abilities(hero):

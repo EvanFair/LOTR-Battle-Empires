@@ -683,38 +683,12 @@ const CAMPS = {
 	"troll": {"name": "Cave Troll pit", "creatures": ["cave_troll"], "respawn": 210.0},
 }
 
-# --- the Town Center shop ---------------------------------------------------------------------------
-# Heroes carry 4 items (keys 5-8). Buy and sell only inside your base. Selling refunds half.
-const ITEM_SLOTS = 4
-const SELL_REFUND = 0.5
-const ITEMS = {
-	"lembas": {"name": "Lembas Bread", "cost": 50, "consumable": true, "use": {"heal": 260},
-		"desc": "Use: restore 260 health. One bite is enough to fill a grown man's stomach."},
-	"athelas": {"name": "Athelas", "cost": 80, "consumable": true, "use": {"heal": 150, "mana": 120},
-		"desc": "Use: restore 150 health and 120 mana."},
-	"horse_rohan": {"name": "Steed of Rohan", "cost": 320, "stats": {"speed": 0.15},
-		"desc": "+15% movement speed."},
-	"elven_blade": {"name": "Elven Blade", "cost": 400, "stats": {"damage": 14},
-		"desc": "+14 attack damage."},
-	"dwarf_mail": {"name": "Dwarven Mail", "cost": 420, "stats": {"hp": 180, "armor": 0.08},
-		"desc": "+180 health, take 8% less damage."},
-	"ring_barahir": {"name": "Ring of Barahir", "cost": 450, "stats": {"mana": 150, "mana_regen": 2.0, "ap": 20},
-		"desc": "+150 mana, +2 mana per second, +20 ability power."},
-	"horn_mark": {"name": "Horn of the Mark", "cost": 600, "stats": {"hp": 120},
-		"active": {"radius": 14.0, "stat": "speed", "mult": 1.35, "duration": 5.0, "cooldown": 45.0},
-		"desc": "+120 health. Use: allies around you move 35% faster for 5s."},
-	"phial": {"name": "Phial of Galadriel", "cost": 700, "stats": {"mana": 100},
-		"active": {"radius": 12.0, "heal": 180, "cooldown": 60.0},
-		"desc": "+100 mana. Use: a light in dark places heals allies around you by 180."},
-	"westernesse": {"name": "Blade of Westernesse", "cost": 950, "stats": {"damage": 30, "attack_speed": 0.15},
-		"desc": "+30 attack damage, +15% attack speed."},
-	"mithril": {"name": "Mithril Coat", "cost": 1050, "stats": {"hp": 250, "armor": 0.22, "mr": 20},
-		"desc": "+250 health, take 22% less damage, +20 magic resist."},
-}
-const SHOP_ORDER = [
-	"lembas", "athelas", "horse_rohan", "elven_blade", "dwarf_mail", "ring_barahir", "horn_mark",
-	"phial", "westernesse", "mithril",
-]
+# --- the shop (M7: data/ItemData.gd, plan E1) ----------------------------------------------------
+# Heroes carry 6 items (keys 5-8 use the first four; click any slot). Selling refunds half.
+const ITEM_SLOTS = ItemData.SLOTS
+const SELL_REFUND = ItemData.SELL_REFUND
+const ITEMS = ItemData.ITEMS
+const SHOP_ORDER = ItemData.ORDER
 
 # --- resource nodes on the map ----------------------------------------------------------------
 const RESOURCE_NODES = {

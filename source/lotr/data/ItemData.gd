@@ -10,6 +10,11 @@ const COMPONENT_CREDIT = 1.0  # owned components are fully credited when buying 
 const SHOP_WHERE = ["city", "forge"]  # buy only at the Town Center (or a claimed forge outpost)
 
 const ITEMS = {
+	# --- consumables (tier 0, kept from v3) ---------------------------------------------------
+	"lembas": {"name": "Lembas Bread", "tier": 0, "cost": 50, "consumable": true, "use": {"heal": 260},
+		"omb": "vitality_gem", "desc": "Use: restore 260 health. One bite is enough to fill a grown man's stomach."},
+	"athelas": {"name": "Athelas", "tier": 0, "cost": 80, "consumable": true, "use": {"heal": 150, "mana": 120},
+		"omb": "vitality_gem", "desc": "Use: restore 150 health and 120 mana."},
 	# --- tier 1 ------------------------------------------------------------------------------
 	"elven_blade": {"name": "Elven Blade", "tier": 1, "cost": 80, "omb": "ember_blade",
 		"stats": {"damage_mult": 1.12}, "desc": "+12% damage."},
@@ -71,6 +76,7 @@ const ITEMS = {
 }
 
 const ORDER = [
+	"lembas", "athelas",
 	"elven_blade", "swift_grip", "rohan_boots", "vitality_gem", "focus_charm", "guardian_crest",
 	"crit_shard", "siphon_stone",
 	"windrunner_boots", "dunedain_edge", "morgul_fang", "istari_focus", "dwarven_bulwark",
@@ -115,3 +121,37 @@ static func _parts(key: String) -> Array:
 static func recommended(hero_key: String) -> Array:
 	var role = HeroKits.KITS.get(hero_key, {}).get("role", "fighter")
 	return RECOMMENDED.get(role, RECOMMENDED["fighter"])
+
+
+static func category(key: String) -> String:
+	"""Shop tab (plan B8): Attack, Magic, Defence, Movement or Consumables."""
+	var d = ITEMS[key]
+	if d.get("consumable", false):
+		return "Consumables"
+	var st = d.get("stats", {})
+	if st.has("speed_mult"):
+		return "Movement"
+	if st.has("ap") or st.has("ability_haste_mult") or st.has("mana"):
+		return "Magic"
+	if st.has("damage_mult") or st.has("attack_speed_mult") or st.has("crit_chance") or st.has("lifesteal"):
+		return "Attack" if not (st.has("hp") and st.get("hp", 0) >= 300) else "Defence"
+	return "Defence"
+
+
+static func builds_into(key: String) -> Array:
+	"""Items that use this one as a component."""
+	var out = []
+	for k in ORDER:
+		if key in ITEMS[k].get("from", []):
+			out.append(k)
+	return out
+
+
+static func after_buying(key: String, owned: Array) -> Array:
+	"""The owned item keys once key is bought (owned components are consumed)."""
+	var left = owned.duplicate()
+	for part in _parts(key):
+		if part in left:
+			left.erase(part)
+	left.append(key)
+	return left

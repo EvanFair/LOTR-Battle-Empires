@@ -26,6 +26,7 @@ func _physics_process(_delta):
 		return
 	var all_units = get_tree().get_nodes_in_group("units")
 	var revealed_units = all_units.filter(func(unit): return unit.is_in_group("revealed_units"))
+	revealed_units.append_array(get_tree().get_nodes_in_group("vision_wards"))  # M7 item wards
 	# bucket revealers into a coarse grid: each unit then only checks the 3x3 cells around it
 	# instead of every revealer on the map (the original was O(units x revealers) per frame)
 	var grid = {}
@@ -67,6 +68,7 @@ func _recalculate_unit_visibility(unit, revealed_units = null):
 		revealed_units = get_tree().get_nodes_in_group("units").filter(
 			func(a_unit): return a_unit.is_in_group("revealed_units")
 		)
+		revealed_units.append_array(get_tree().get_nodes_in_group("vision_wards"))
 	for revealed_unit in revealed_units:
 		if (
 			revealed_unit.is_revealing()

@@ -652,6 +652,7 @@ func _register_commands():
 	CommandBus.register("buy", _cmd_buy)
 	CommandBus.register("sell", _cmd_sell)
 	CommandBus.register("use_item", _cmd_use_item)
+	CommandBus.register("undo_buy", _cmd_undo_buy)
 	CommandBus.register("cast", _cmd_cast)
 	CommandBus.register("squad_order", _cmd_squad_order)
 	CommandBus.register("squad_formation", _cmd_squad_formation)
@@ -733,7 +734,14 @@ func _cmd_use_item(cmd):
 	var hero = _alive_hero(cmd)
 	if hero == null:
 		return "Your hero is dead"
-	return hero.use_item(int(cmd.get("slot", -1)))
+	return hero.use_item(int(cmd.get("slot", -1)), cmd.get("pos"))
+
+
+func _cmd_undo_buy(cmd):
+	var hero = _alive_hero(cmd)
+	if hero == null:
+		return "Your hero is dead"
+	return hero.undo_buy()
 
 
 func _cmd_learn(cmd):
