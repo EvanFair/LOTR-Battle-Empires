@@ -767,3 +767,10 @@ func _test_missiles():
 	check("a ground-area ability does no damage until its telegraph ends", err == "" and c.hp == hp0)
 	for u in [a, b, c, d]:
 		u.global_position = hero().global_position + Vector3(40, 0, 40)
+	# A8: deterministic crit meter
+	var cr = _troop_at(Vector3(30, 0, 30))
+	cr.stats.set_base("crit_chance", 0.5)
+	cr.rebuild_stats()
+	cr._crit_meter = 0.0
+	var rolls = [cr._crit_mult(), cr._crit_mult(), cr._crit_mult(), cr._crit_mult()]
+	check("crit meter: 50% crit chance crits every second attack, for x1.75", rolls == [1.0, 1.75, 1.0, 1.75], str(rolls))

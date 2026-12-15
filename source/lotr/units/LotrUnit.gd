@@ -43,6 +43,8 @@ var order_target = null  # unit for ATTACK
 var order_position = null  # Vector3 for MOVE
 var attack_move_target = null  # Vector3 while attack-moving: fight anything met on the way
 var _pending_hit = null  # {target, at}: the swing has started, the blow lands at "at"
+var _crit_meter = 0.0  # A8: each basic attack adds crit chance; every whole 1.0 is a critical hit
+const CRIT_MULT = 1.75
 
 var _retarget_timer = 0.0
 var _repath_timer = 0.0
@@ -350,9 +352,10 @@ func _try_hit(target):
 	_face(target.global_position)
 	notify_attack()
 	# the blow lands partway into the swing (or the arrow leaves the string); towers fire at once
-	var windup = min(0.3, 0.3 / maxf(0.05, stats.attack_speed))
+	# A8: windup = attack delay x cast share (0.25-0.35 by unit); a move order before it lands cancels it
+	var windup = (1.0 / maxf(0.05, stats.attack_speed)) * base_stats.get("cast_pct", 0.3)
 	if unit_kind == "building" or windup < 0.05:
-		Combat.attack(self, target, stats.attack_damage * _hit_mult(target))
+		Combat.attack(self, target, stats.attack_damage * _hit_mult(target) * _crit_mult())
 	else:
 		_pending_hit = {"target": target, "at": now + windup}
 
@@ -369,7 +372,19 @@ func _land_pending_hit():
 		return
 	if global_position_yless.distance_to(target.global_position_yless) > attack_range + _target_radius(target) + 1.0:
 		return
-	Combat.attack(self, target, stats.attack_damage * _hit_mult(target))
+	Combat.attack(self, target, stats.attack_damage * _hit_mult(target) * _crit_mult())
+
+
+func _crit_mult() -> float:
+	"""A8: deterministic crits (OMB): the meter fills by crit chance per attack and crits at 1.0."""
+	var c = stats.crit_chance
+	if c <= 0.0:
+		return 1.0
+	_crit_meter += c
+	if _crit_meter >= 1.0:
+		_crit_meter -= 1.0
+		return CRIT_MULT
+	return 1.0
 
 
 func _hit_mult(_target) -> float:
