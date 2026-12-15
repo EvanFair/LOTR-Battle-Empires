@@ -39,7 +39,7 @@ Read this first if you are a new developer or agent picking up LOTR Battle Empir
 | M3 | HUD part 1: League-style champion panel, over-head bars, tooltips, cursors, theme and fonts | **Partly done.** Code in `source/lotr/hud/widgets/`, `LotrHud.gd` refactor mid-way, art in `assets/art/ui`, fonts in `assets/fonts`. |
 | M4 | HUD part 2: minimap bottom right, team frames, scoreboard + Tab, kill feed | Not started |
 | M5 | Armies the BFME way: hordes, banners, formations, stances, ranks, reinforce, selection panel, control groups | **Done** (on `dev`). Agent-reported tests: ArmyTest 45/45, RulesTest 76/76, CombatTest 94/94, BotMatch and LAN pass; CI green on `dev`. |
-| M6 | The 12 hero kits from plan Part D (passives, recasts, leadership auras, combo hordes) | Not started |
+| M6 | The 12 hero kits from plan Part D (passives, recasts, leadership auras, combo hordes) | Partly done: leadership auras, 12 passives and all Q/W/E/R kit abilities. Left: combo hordes, summon extras (fear on hit, stealth while still, charge-only riders), Uglúk's pillar, Faramir's sword cleave |
 | M7 | Items (6 slots, build trees) and the shop window | Not started |
 | M8 | Objectives (lair buffs, troll pits, boss chain), match flow numbers, build plots, Kingdom panel | Not started |
 | M9 | Team powers spellbook | Not started |

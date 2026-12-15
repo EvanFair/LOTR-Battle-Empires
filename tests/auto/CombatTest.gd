@@ -191,6 +191,7 @@ func _run():
 	_test_data_tables()
 	_test_leadership()
 	_test_passives()
+	_test_kits()
 	_test_score()
 
 
@@ -1154,3 +1155,166 @@ func _test_passives():
 	h.hp = h.stats.max_hp
 	t.queue_free()
 	ally.queue_free()
+
+
+# --- M6 part 2: kit abilities --------------------------------------------------------------------
+func _kit(h, key: String):
+	h.hero_key = key
+	fresh(h)
+	h.spells.clear()
+	h.ranks = {"Q": 1, "W": 1, "E": 1, "R": 1}
+	h.cooldowns.clear()
+	h.mana = h.mana_max
+	h.hp = h.hp_max
+	SpatialGrid._built_frame = -1  # units moved inside this frame
+
+
+func _troop_near(enemy: bool, offset: Vector3):
+	var u = dummy_troop(enemy, 0.0)
+	u.global_position = hero().global_position + offset
+	SpatialGrid._built_frame = -1
+	return fresh(u)
+
+
+func _test_kits():
+	var h = hero()
+	var saved_key = h.hero_key
+	var saved_ranks = h.ranks.duplicate()
+	var modes_ok = true
+	var scripts_ok = true
+	for key in HeroKits.KITS:
+		h.hero_key = key
+		h.spells.clear()
+		for a in h.abilities():
+			if not HeroAbilities.aim(a).mode in ["unit", "self", "point", "line"]:
+				modes_ok = false
+			if h.spell(a.key).get_script() == Spell:
+				scripts_ok = false
+				print("no spell script: %s %s (%s)" % [key, a.key, a.kind])
+	check("kits: every hero's Q/W/E/R come from HeroKits with an aim mode", modes_ok and hero().abilities().size() == 4)
+	check("kits: every kit ability has a spell behind it", scripts_ok)
+
+	for u in _spawned:  # earlier tests' dummies stand where these go
+		if is_instance_valid(u):
+			u.global_position = hero().global_position + Vector3(60, 0, 60)
+	var front = _troop_near(true, Vector3(3, 0, 0))
+	var front_pos = front.global_position
+
+	# Aragorn: the lunge on a hero refunds half its cooldown; Parry blocks and counters
+	_kit(h, "aragorn")
+	var eh = enemy_hero()
+	var eh_pos = eh.global_position
+	eh.global_position = h.global_position + Vector3(0, 0, 2.0)
+	fresh(eh)
+	var err = HeroAbilities.cast(_match, h, "Q", eh.global_position, eh)
+	var cd = h.cooldown_left("Q")
+	check("Aragorn Q: a lunge on a hero refunds half the cooldown", err == "" and cd > 0.0 and cd < 7.0 * 0.6, "(%s %.2f)" % [err, cd])
+	eh.global_position = eh_pos
+	HeroAbilities.cast(_match, h, "W", null, null)
+	var taken = hp_lost(h, func(): Combat.deal_damage(front, h, 60.0, Combat.PHYSICAL, Combat.BASIC, ["no_counter"]))
+	check("Aragorn W: Parry blocks the hit and counters", taken == 0 and not h.bm.has_key("parry") and front.hp < front.hp_max, "(%d)" % taken)
+
+	# Boromir: Last Stand cannot die
+	_kit(h, "boromir")
+	HeroAbilities.cast(_match, h, "R", null, null)
+	Combat.deal_damage(front, h, 1.0e7, Combat.TRUE, Combat.SPELL, ["no_counter"])
+	check("Boromir R: Last Stand leaves him at 1 hp, unstoppable", h.is_alive() and h.hp >= 1.0 and h.status.unstoppable, "(%.0f)" % h.hp)
+	fresh(h)
+	h.hp = h.hp_max
+
+	# Théoden: the cleave hits in front only; Glory hastes allies and slows enemies
+	_kit(h, "theoden")
+	var behind = _troop_near(true, Vector3(-3, 0, 0))
+	fresh(front)
+	front.global_position = front_pos
+	var hp_f = front.hp
+	var hp_b = behind.hp
+	err = HeroAbilities.cast(_match, h, "Q", front_pos, null)
+	check("Théoden Q: the cleave hits what is in front, not behind", err == "" and front.hp < hp_f and behind.hp == hp_b, "(%s)" % err)
+	var friend = _troop_near(false, Vector3(3, 0, 1))
+	err = HeroAbilities.cast(_match, h, "E", front_pos, null)
+	var sp = h.spell("E")
+	if sp.zones.size() > 0:
+		sp.zones[0]._physics_process(0.01)
+	check("Théoden E: Glory slows enemies and hastes allies in it", err == "" and front.bm.has_key("glory_slow") and friend.bm.has_key("glory"), "(%s, %d zones)" % [err, sp.zones.size()])
+
+	# Éomer: Death! knocks up a chain of enemies
+	_kit(h, "eomer")
+	fresh(front)
+	var second = _troop_near(true, Vector3(4.5, 0, 0))
+	err = HeroAbilities.cast(_match, h, "R", front_pos, front)
+	check("Éomer R: the war cry knocks up the target and chains on", err == "" and front.status.airborne and second.status.airborne, "(%s %s %s %s)" % [err, front.status.airborne, second.status.airborne, front.bm.has_type(Buff.KNOCKUP)])
+
+	# Éowyn: the execute deals double below 30% health
+	_kit(h, "eowyn")
+	fresh(second)
+	var full = hp_lost(second, func(): HeroAbilities.cast(_match, h, "R", second.global_position, second))
+	fresh(h)
+	h.cooldowns.clear()
+	h.mana = h.mana_max
+	second.hp = second.hp_max * 0.2
+	var low = hp_lost(second, func(): HeroAbilities.cast(_match, h, "R", second.global_position, second))
+	check("Éowyn R: double damage below 30% health", full > 0 and abs(low - full * 2) <= 2, "(%d, %d)" % [full, low])
+
+	# Gothmog: troops flee from the terror
+	_kit(h, "gothmog")
+	fresh(front)
+	HeroAbilities.cast(_match, h, "E", null, null)
+	check("Gothmog E: enemy troops nearby flee", front.status.feared)
+
+	# Saruman: a seal his next spell detonates (refunding mana); the blast knocks back
+	_kit(h, "saruman")
+	fresh(front)
+	front.global_position = front_pos
+	err = HeroAbilities.cast(_match, h, "W", front_pos, front)
+	var sealed = front.bm.has_key("seal")
+	var mana_before = h.mana
+	var hp0 = front.hp
+	Combat.deal_damage(h, front, 1.0, Combat.MAGIC, Combat.SPELL, ["no_counter"])
+	check("Saruman W: the seal holds until his spell detonates it, refunding mana", err == "" and sealed and not front.bm.has_key("seal") and h.mana > mana_before and hp0 - front.hp > 20, "(%s)" % err)
+	h.cooldowns.clear()
+	SpatialGrid._built_frame = -1
+	var dist0 = front.global_position.distance_to(h.global_position)
+	HeroAbilities.cast(_match, h, "E", null, null)
+	check("Saruman E: the blast knocks enemies away", front.global_position.distance_to(h.global_position) > dist0 + 1.0, "(%.1f -> %.1f)" % [dist0, front.global_position.distance_to(h.global_position)])
+
+	# Uglúk: unstoppable, and the cone leaves targets brittle
+	_kit(h, "ugluk")
+	fresh(front)
+	front.global_position = front_pos
+	HeroAbilities.cast(_match, h, "W", front_pos, null)
+	check("Uglúk W: unstoppable, and the cone leaves its targets brittle", h.status.unstoppable and front.bm.has_key("brittle"))
+
+	# Shelob: the web slows, then pulls once it has lasted 2s
+	_kit(h, "shelob")
+	fresh(front)
+	HeroAbilities.cast(_match, h, "W", front_pos, null)
+	var webbed = front.bm.has_key("web")
+	advance(2.2, [front])
+	check("Shelob W: the web slows, then charms after 2s", webbed and front.status.charmed, "(%s %s %s)" % [webbed, front.bm.has_key("web"), front.bm.has_type(Buff.CHARM)])
+
+	# Faramir: the sword stance adds armour
+	_kit(h, "faramir")
+	var arm0 = h.stats.armour
+	HeroAbilities.cast(_match, h, "Q", null, null)
+	check("Faramir Q: switching to the sword adds armour", h.spell("Q").toggled and h.stats.armour > arm0 + 5.0, "(%.0f -> %.0f)" % [arm0, h.stats.armour])
+
+	# Witch-king: the shriek lands after its windup and fears
+	_kit(h, "witch_king")
+	fresh(front)
+	HeroAbilities.cast(_match, h, "R", null, null)
+	var feared_early = front.status.feared
+	advance(0.9)
+	SpatialGrid._built_frame = -1
+	h.spell("R").tick()
+	check("Witch-king R: the shriek waits for its windup, then fears", not feared_early and front.status.feared)
+
+	for u in [front, behind, second, friend]:
+		u.global_position = hero().global_position + Vector3(40, 0, 40)
+	h.hero_key = saved_key
+	h.spells.clear()
+	h.ranks = saved_ranks
+	fresh(h)
+	Passives.attach(h)
+	h.cooldowns.clear()
+	h.hp = h.hp_max

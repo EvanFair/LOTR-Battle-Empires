@@ -54,6 +54,8 @@ static func make(owner_hero, ability_key: String) -> Spell:
 		var own = "res://source/lotr/combat/spells/%s/%s.gd" % [owner_hero.hero_key, ability_key]
 		if ResourceLoader.exists(own):
 			spell = load(own).new()
+		elif base.has("spell_script"):
+			spell = load(base.spell_script).new()  # M6: kit kinds (KitSpell.gd)
 		elif KIND_SCRIPTS.has(base.get("kind", "")):
 			spell = load(KIND_SCRIPTS[base.kind]).new()
 	if spell == null:

@@ -53,6 +53,11 @@ static func ability(a: Dictionary) -> Texture2D:
 		for hero_key in GameData.HEROES:
 			for ab in GameData.HEROES[hero_key].abilities:
 				_ability_art[ab.name] = "%s_%s" % [hero_key, ab.key]
+		for hero_key in HeroKits.KITS:  # M6 kit names share the slot's art
+			for k in HeroKits.KITS[hero_key].abilities:
+				var kit_name = HeroKits.KITS[hero_key].abilities[k].name
+				if not _ability_art.has(kit_name):
+					_ability_art[kit_name] = "%s_%s" % [hero_key, k]
 	if _ability_art.has(a.name):
 		var tex = art("abilities", _ability_art[a.name])
 		if tex != null:

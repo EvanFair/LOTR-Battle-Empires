@@ -20,6 +20,7 @@ var dead = false
 var respawn_at = 0.0
 var cooldowns = {}  # ability key -> time (s) when ready again
 var spells = {}  # ability key -> Spell (A6), made on first use
+var _spells_for = ""  # hero_key the spells were made for
 var ranks = {}  # ability key -> learned rank (0 = not learned)
 var items = []  # up to GameData.ITEM_SLOTS dicts: {key, ready_at}
 var pending_cast = null  # {key, target}: walking into range of a unit-target ability
@@ -42,8 +43,38 @@ func is_alive():
 	return super() and not dead
 
 
+const KIT_SPELL = "res://source/lotr/combat/spells/KitSpell.gd"
+static var _kit_abilities = {}  # hero_key -> [ability dicts], built once from HeroKits
+
+
 func abilities():
-	return GameData.HEROES[hero_key].abilities
+	"""M6: the v4 kit (data/HeroKits.gd) as Q/W/E/R ability dicts; heroes without a kit keep the
+	GameData list."""
+	if not _kit_abilities.has(hero_key):
+		_kit_abilities[hero_key] = kit_abilities(hero_key)
+	return _kit_abilities[hero_key]
+
+
+static func kit_abilities(key: String) -> Array:
+	var kit = HeroKits.kit(key)
+	if kit.is_empty():
+		return GameData.HEROES[key].abilities
+	var aims = load(KIT_SPELL).AIM
+	var out = []
+	for k in ["Q", "W", "E", "R"]:
+		var a = kit.abilities[k].duplicate(true)
+		a["key"] = k
+		if aims.has(a.kind):
+			a["aim"] = aims[a.kind]
+			a["spell_script"] = KIT_SPELL
+		if a.kind == "summon":
+			var s = HeroKits.SUMMONS.get(a.get("horde", ""), {})
+			a["unit_class"] = s.get("class", "infantry")
+			a["summon_name"] = s.get("name", a.name)
+		if a.kind == "skillshot" and a.get("max_hits", 1) > 1:
+			a["pierce"] = true
+		out.append(a)
+	return out
 
 
 func ability(key: String):
@@ -92,6 +123,9 @@ func notify_cast(animate = true):
 
 
 func spell(key: String) -> Spell:
+	if _spells_for != hero_key:  # tests swap hero_key to borrow another kit
+		spells.clear()
+		_spells_for = hero_key
 	if not spells.has(key):
 		spells[key] = Spell.make(self, key)
 	return spells[key]

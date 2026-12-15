@@ -323,7 +323,7 @@ func _run_step():
 			check("learning spends a skill point", hero().ability_rank("E") == 1 and hero().skill_points() == 0)
 			hero().level = 6
 			hero().ranks = {"Q": 1, "W": 1, "E": 1, "R": 1}
-			# abilities: W rally, E dash, R army of the dead, Q execute on an enemy
+			# abilities (M6 kit): E Ranger's Dash, Q Andúril lunge on an enemy, R Army of the Dead
 			var before = hero().global_position
 			_data.dash_from = before
 			cmd({"type": "cast", "key": "E", "pos": before + Vector3(6, 0, 0)})
@@ -363,8 +363,8 @@ func _run_step():
 			check("Shield Bash stuns its target", err == "" and dummy.status.stunned, "(%s)" % err)
 			hero().hero_key = "witch_king"
 			hero().ranks["W"] = 1
-			err = HeroAbilities.cast(_match, hero(), "W", null, null)
-			check("Black Breath slows and weakens enemies around", err == "" and dummy.stats.move_speed < dummy.stats.base_move_speed and dummy.stats.mult_part[Stats.S.ATTACK_DAMAGE] < 1.0, "(%s speed %.2f dmg %.2f)" % [err, dummy.stats.move_speed, dummy.stats.mult_part[Stats.S.ATTACK_DAMAGE]])
+			err = HeroAbilities.cast(_match, hero(), "W", dummy.global_position, null)
+			check("Black Breath (a cone) weakens the enemies in it", err == "" and dummy.stats.mult_part[Stats.S.ATTACK_DAMAGE] < 1.0, "(%s dmg %.2f)" % [err, dummy.stats.mult_part[Stats.S.ATTACK_DAMAGE]])
 			hero().hero_key = "aragorn"
 			dummy.hp = 0
 			# Recall: refused at home, works in the field, broken by moving
