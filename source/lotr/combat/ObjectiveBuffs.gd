@@ -77,3 +77,38 @@ class LairBuff extends Buff:
 			Combat.deal_damage(host, t, float(oh.damage), Combat.MAGIC, Combat.SPELL, ["no_counter", "proc"])
 		if oh.has("slow") and t.is_alive():
 			t.bm.add(SlowBuff.new(1.0 - float(oh.slow), float(oh.get("slow_time", 1.0))), host)
+
+
+# --- tower order (plan E2/E3, OMB): a road's outer tower falls before its inner tower, and the Town
+# Center takes damage only once one road's inner tower is down. -----------------------------------
+static func guard_city(outer: Array, inner: Array, town_center):
+	"""outer[i] and inner[i] stand on road i. Called once when a city is founded (host)."""
+	for i in range(min(outer.size(), inner.size())):
+		inner[i].set_meta("tower_tier", "inner")
+		outer[i].set_meta("tower_tier", "outer")
+		inner[i].bm.add(TowerOrderBuff.new([outer[i]], "Its road's outer tower must fall first."), inner[i])
+	if town_center != null and not inner.is_empty():
+		town_center.bm.add(TowerOrderBuff.new(inner, "An inner tower must fall first."), town_center)
+
+
+class TowerOrderBuff extends Buff:
+	var guards = []
+
+	func _init(guard_list = [], why = ""):
+		guards = guard_list
+		key = "tower_order"
+		duration = 0.0
+		title = "Protected"
+		tooltip = why
+		_apply_info()
+
+	func protected() -> bool:
+		for g in guards:
+			if g != null and is_instance_valid(g) and g.is_alive():
+				continue
+			return false  # one guard down opens it
+		return not guards.is_empty()
+
+	func on_before_damage_taken(ctx):
+		if protected():
+			ctx.cancelled = true

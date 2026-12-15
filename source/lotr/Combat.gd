@@ -370,6 +370,8 @@ static func closest_enemy(unit, from: Vector3, radius: float, include_wild = fal
 			continue
 		if not include_wild and is_wild(other) and other.get("order_target") != unit:
 			continue
+		if is_protected(other):
+			continue  # M8 tower order: auto-targeting skips a tower that cannot be hurt yet
 		var d = other.global_position - from
 		d.y = 0.0
 		var d2 = d.length_squared()
@@ -377,6 +379,13 @@ static func closest_enemy(unit, from: Vector3, radius: float, include_wild = fal
 			best_d2 = d2
 			best = other
 	return best
+
+
+static func is_protected(u) -> bool:
+	if u.get("unit_kind") != "building" or not "bm" in u or u.bm == null:
+		return false
+	var b = u.bm.get_buff("tower_order")
+	return b != null and b.protected()
 
 
 static func enemies_in_radius(unit_or_player, from: Vector3, radius: float, tree: SceneTree):

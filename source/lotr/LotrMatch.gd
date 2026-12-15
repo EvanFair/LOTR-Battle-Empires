@@ -306,15 +306,18 @@ func _spawn_bases():
 			mate.home_position = mate.global_position
 			p.hero = mate
 			continue
-		spawn_building(p, "town_center", origin, false)
+		var tc_building = spawn_building(p, "town_center", origin, false)
+		var inner_towers = []
+		var outer_towers = []
 		var house_pos = origin - to_center * 6.0 + Vector3(to_center.z, 0, -to_center.x) * 3.0
 		spawn_building(p, "village_house", house_pos, false)
 		for i in range(3):
 			var a = atan2(to_center.z, to_center.x) + (i - 1) * 0.9
 			var inner = origin + Vector3(cos(a), 0, sin(a)) * INNER_TOWER_DISTANCE
-			spawn_building(p, "watchtower", inner, false)
+			inner_towers.append(spawn_building(p, "watchtower", inner, false))
 			var outer = origin + Vector3(cos(a), 0, sin(a)) * OUTER_TOWER_DISTANCE
-			spawn_building(p, "watchtower", outer, false)
+			outer_towers.append(spawn_building(p, "watchtower", outer, false))
+		ObjectiveBuffs.guard_city(outer_towers, inner_towers, tc_building)  # M8 tower order
 		var hero = spawn_unit(
 			{"kind": "hero", "hero": p.hero_key}, origin + to_center * 4.5, p
 		)

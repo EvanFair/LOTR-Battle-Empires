@@ -1479,5 +1479,28 @@ func _test_objectives():
 		check("bosses: slaying it buffs the team and the Mûmak comes 75 s later", not b.is_alive() and _match.boss.index == 1 and near(_match.boss.next_at - GameData.now(), ObjectiveData.BOSS_RESPAWN, 0.5) and h.bm.has_key("obj_wings_of_shadow") and _match.boss.camp == null)
 		check("bosses: the chain goes Fell Beast, Mûmak, Balrog, then repeats the Balrog", ObjectiveData.boss_at(1).key == "mumak" and ObjectiveData.boss_at(2).key == "balrog" and ObjectiveData.boss_at(5).key == "balrog")
 	_match.boss.next_at = INF
+	_test_tower_order(h)
 	t.global_position = h.global_position + Vector3(50, 0, -50)
 	fresh(h)
+
+
+func _test_tower_order(h):
+	var foe_p = enemy_hero().player
+	var tc = foe_p.town_centers()[0]
+	var inner = tc.bm.get_buff("tower_order").guards if tc.bm.has_key("tower_order") else []
+	var inner_t = inner[0] if not inner.is_empty() else null
+	var outer_t = inner_t.bm.get_buff("tower_order").guards[0] if inner_t != null and inner_t.bm.has_key("tower_order") else null
+	check("towers: each city has three roads of outer and inner towers guarding the Town Center", inner.size() == 3 and outer_t != null and outer_t.get_meta("tower_tier", "") == "outer")
+	if outer_t == null:
+		return
+	var lost_inner = hp_lost(inner_t, func(): spell(h, inner_t, 50.0))
+	var lost_tc = hp_lost(tc, func(): spell(h, tc, 50.0))
+	check("towers: an inner tower and the Town Center take no damage while the outer towers stand", lost_inner == 0 and lost_tc == 0, "(%d %d)" % [lost_inner, lost_tc])
+	spell(h, outer_t, 1000000.0)
+	lost_inner = hp_lost(inner_t, func(): spell(h, inner_t, 50.0))
+	lost_tc = hp_lost(tc, func(): spell(h, tc, 50.0))
+	check("towers: once a road's outer tower falls its inner tower can be hit, not yet the Town Center", not outer_t.is_alive() and lost_inner > 0 and lost_tc == 0, "(%d %d)" % [lost_inner, lost_tc])
+	spell(h, inner_t, 1000000.0)
+	lost_tc = hp_lost(tc, func(): spell(h, tc, 50.0))
+	check("towers: with one road's inner tower down the Town Center can be hit", not inner_t.is_alive() and lost_tc > 0, "(%d)" % lost_tc)
+	tc.hp = tc.hp_max
