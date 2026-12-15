@@ -37,6 +37,7 @@ var _overhead = null
 var _numbers = null
 var hud_scale = 1.0  # effective factor: window fit * user_scale
 static var user_scale = 1.0  # the 75-125% setting (options menu can write this)
+const SETTINGS_PATH = "user://settings.cfg"
 var _squad_box = null
 var _squad_list = null
 var _squad_detail = null
@@ -76,6 +77,9 @@ func _ready():
 	Tooltips.host = _root
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	var cfg = ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		user_scale = clampf(float(cfg.get_value("hud", "scale", user_scale)), 0.75, 1.25)
 	_apply_scale()
 	get_viewport().size_changed.connect(_apply_scale)
 	_numbers = DamageNumbers.new(_match)
@@ -102,6 +106,27 @@ func _ready():
 
 func _exit_tree():
 	Cursors.reset()
+
+
+func _unhandled_key_input(event):
+	"""Ctrl + = / Ctrl + - : HUD scale 75-125% in 5% steps, saved for the next match."""
+	if not (event is InputEventKey and event.pressed and not event.echo and event.ctrl_pressed):
+		return
+	var step = 0.0
+	if event.keycode in [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD]:
+		step = 0.05
+	elif event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
+		step = -0.05
+	if step == 0.0:
+		return
+	user_scale = clampf(snappedf(user_scale + step, 0.05), 0.75, 1.25)
+	_apply_scale()
+	show_toast("HUD scale %d%%" % int(round(user_scale * 100)))
+	var cfg = ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("hud", "scale", user_scale)
+	cfg.save(SETTINGS_PATH)
+	get_viewport().set_input_as_handled()
 
 
 func _apply_scale():

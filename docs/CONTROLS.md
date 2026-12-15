@@ -27,6 +27,7 @@ RMB and QWER stay, because every MOBA uses them. What changes is that the RTS la
 | **V** | Build menu anywhere (buildings can go anywhere since the 8 Oct playtest) |
 | Left-drag / click a soldier | Select squadrons (hordes) anywhere; one soldier in the box selects its whole horde; Shift adds, Shift-click a selected horde removes it |
 | Left-click one of your buildings | Select it: the selection panel shows its HP, production queue, train / auto-repeat / march target, Blacksmith research |
+| **Ctrl + = / Ctrl + -** | HUD scale up / down (75-125%, saved) |
 | **Ctrl + 1..9** | Set a control group from the current selection (hordes and/or a building) |
 | **1 2 3 4 9** | Recall that group; tap twice quickly to centre the camera on it. Groups 5-8: **Shift + 5..8** |
 | Right-click with squadrons selected | They attack / move there; the hero stays |
