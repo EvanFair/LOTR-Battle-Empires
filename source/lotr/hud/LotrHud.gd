@@ -14,6 +14,7 @@ const DamageNumbers = preload("res://source/lotr/hud/widgets/DamageNumbers.gd")
 const Tooltips = preload("res://source/lotr/hud/widgets/Tooltips.gd")
 const Cursors = preload("res://source/lotr/hud/widgets/Cursors.gd")
 const MatchInfo = preload("res://source/lotr/hud/widgets/MatchInfo.gd")  # M4: scoreboard, feed, frames
+const MinimapTerrain = preload("res://source/lotr/hud/widgets/MinimapTerrain.gd")
 
 const REFERENCE_SIZE = Vector2(1920, 1080)  # the HUD is laid out for this and scaled to fit
 const PANEL_BG = Color(0.08, 0.07, 0.06, 0.82)
@@ -105,6 +106,7 @@ func _ready():
 		_selection_panel.attach(_root, _match, self)
 		# --- end M5 HOOK
 	_match.toast.connect(show_toast)
+	_add_minimap_terrain()
 	await get_tree().process_frame
 	if _match.hero_controller != null:
 		_match.hero_controller.selected_squad_changed.connect(func(_id): _refresh_squads())
@@ -576,6 +578,17 @@ func close_ping_wheel():
 	if _ping_wheel != null and is_instance_valid(_ping_wheel):
 		_ping_wheel.queue_free()
 	_ping_wheel = null
+
+
+func _add_minimap_terrain():
+	var vp = _match.find_child("MinimapViewport", true, false)
+	if vp == null or vp.find_child("Background") == null:
+		return
+	var terrain = MinimapTerrain.new()
+	terrain.name = "Terrain"
+	terrain.lanes = _match.lanes if not _match.lanes.is_empty() else MapGen.build_lanes()
+	var bg = vp.find_child("Background")
+	bg.add_sibling(terrain)
 
 
 func show_announcement(ev: Dictionary):
