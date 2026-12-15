@@ -11,6 +11,7 @@
 | Path | Holds |
 |---|---|
 | `source/lotr/GameData.gd` | All data: factions, heroes (abilities with ranks), buildings, units, items, creatures, ages, costs. Autoload `GameData`; `GameData.now()` is the game clock. |
+| `source/lotr/data/` | v4 data tables, data only until their milestone wires them in: `HeroKits.gd` (12 kits from plan Part D: passives, Q/W/E/R, leadership auras, summons, combo hordes; M6), `ItemData.gd` (18 tiered items with recipes and component credit, 6 slots; M7), `ObjectiveData.gd` (lairs, troll, boss chain, respawn / kill-gold numbers; M8), `PowerData.gd` (10 team powers per faction in 3 tiers; M9). Numbers start from omoba-bevy, scaled to our pools. Checked by `_test_data_tables` in CombatTest. |
 | `source/lotr/LotrMatch.gd` | Host match logic: players and team banks, spawning, commands (`CommandBus.register("type", _cmd_x)`), camps, forgotten towers, win check, income. |
 | `source/lotr/LotrPlayer.gd` | Per player. `treasury()` is the team bank. `supplies`, `has_resources`, `subtract_resources`, `log_spend`; `age` and `upgrades` are shared through the bank. |
 | `source/lotr/Combat.gd` | `deal_damage(src, target, amount, type, source_kind, tags)` pipeline, `heal`, `shield`, assist credit (`assists_for`), kill rewards, target priority (`pick_target`). |

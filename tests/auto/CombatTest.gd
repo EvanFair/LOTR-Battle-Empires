@@ -180,6 +180,7 @@ func _run():
 	_test_migration_and_replication()
 	_test_missiles()
 	_test_spells()
+	_test_data_tables()
 	_test_score()
 
 
@@ -926,3 +927,92 @@ func _test_score():
 		for c in _match.hud._toasts.get_children():
 			texts.append(c.get_child(0).text)
 		check("ping wheel: On my way and Missing pings show for your team", texts.any(func(t): return t.ends_with("On my way")) and texts.any(func(t): return t.ends_with("Enemy missing!")), str(texts))
+
+
+# --- v4 data tables (source/lotr/data) -------------------------------------------------------------
+func _test_data_tables():
+	# every hero has a full kit: passive and Q/W/E/R with a kind, cooldown, mana and description
+	var bad = []
+	for hero_key in GameData.HEROES:
+		var k = HeroKits.kit(hero_key)
+		if k.is_empty() or not k.has("passive") or not k.has("omb"):
+			bad.append(hero_key)
+			continue
+		for key in ["Q", "W", "E", "R"]:
+			var a = k["abilities"].get(key, {})
+			for field in ["name", "kind", "cooldown", "mana", "desc"]:
+				if not a.has(field):
+					bad.append("%s %s %s" % [hero_key, key, field])
+	check("every hero has a full v4 kit", bad.is_empty() and HeroKits.KITS.size() == 12, str(bad))
+	var summons_ok = true
+	for hero_key in HeroKits.KITS:
+		for key in HeroKits.KITS[hero_key]["abilities"]:
+			var a = HeroKits.KITS[hero_key]["abilities"][key]
+			if a.has("horde") and not HeroKits.SUMMONS.has(a["horde"]):
+				summons_ok = false
+	check("every summoned horde in a kit is defined", summons_ok)
+	check("leadership: Boromir leads Gondor infantry, not Gondor riders or Rohan infantry",
+		HeroKits.leads("boromir", "gondor", "infantry") and not HeroKits.leads("boromir", "gondor", "rider")
+		and not HeroKits.leads("boromir", "rohan", "infantry"))
+	check("leadership: Aragorn leads anyone; Éowyn leads no one",
+		HeroKits.leads("aragorn", "rohan", "archer") and not HeroKits.leads("eowyn", "rohan", "rider"))
+	check("levels: max 13, ultimate at 6 and 11", HeroKits.LEVELS["max"] == 13 and HeroKits.LEVELS["ultimate"] == [6, 11])
+
+	# items: 6 slots, every listed item exists, components exist and sit a tier lower, costs grow
+	var items_ok = ItemData.SLOTS == 6 and ItemData.ORDER.size() == ItemData.ITEMS.size()
+	for key in ItemData.ITEMS:
+		var it = ItemData.ITEMS[key]
+		if not key in ItemData.ORDER:
+			items_ok = false
+		for part in it.get("from", []):
+			if not ItemData.ITEMS.has(part) or ItemData.ITEMS[part]["tier"] >= it["tier"] \
+					or ItemData.ITEMS[part]["cost"] >= it["cost"]:
+				items_ok = false
+		if it["tier"] > 1 and it.get("from", []).is_empty():
+			items_ok = false
+	check("items: 6 slots, tiered recipes are consistent", items_ok)
+	check("items: owned components are credited once",
+		ItemData.price_for("dunedain_edge", ["elven_blade", "crit_shard"]) == 470
+		and ItemData.price_for("dunedain_edge", []) == 700
+		and ItemData.price_for("windrunner_boots", ["rohan_boots", "rohan_boots"]) == 520)
+	var rec_ok = true
+	for hero_key in HeroKits.KITS:
+		for key in ItemData.recommended(hero_key):
+			if not ItemData.ITEMS.has(key):
+				rec_ok = false
+	check("items: every hero has a recommended build of real items", rec_ok)
+
+	# powers: 10 per playable faction in 3 tiers, one ultimate, tier rule enforced
+	var powers_ok = true
+	for faction in GameData.PLAYABLE_FACTIONS:
+		var ps = PowerData.powers(faction)
+		var ultimates = 0
+		var tiers = {}
+		for key in ps:
+			tiers[ps[key]["tier"]] = true
+			if ps[key].get("ultimate", false):
+				ultimates += 1
+			var h = ps[key].get("horde", "")
+			if h != "" and not PowerData.SUMMONS.has(h) and not HeroKits.SUMMONS.has(h):
+				powers_ok = false
+		if ps.size() != 10 or tiers.size() != 3 or ultimates != 1:
+			powers_ok = false
+	check("powers: 10 per faction in 3 tiers with one ultimate", powers_ok)
+	check("powers: tier 2 needs a tier-1 power and enough points",
+		PowerData.can_unlock("gondor", "rally", [], 1) and not PowerData.can_unlock("gondor", "eagles", [], 9)
+		and PowerData.can_unlock("gondor", "eagles", ["rally"], 2) and not PowerData.can_unlock("gondor", "eagles", ["rally"], 1)
+		and not PowerData.can_unlock("gondor", "army_of_the_dead", ["rally"], 9))
+
+	# objectives and match flow numbers
+	check("respawn: 5s early, +1.5s a minute after 2, capped at 35s",
+		near(ObjectiveData.respawn_time(1.0), 5.0) and near(ObjectiveData.respawn_time(6.0), 11.0)
+		and near(ObjectiveData.respawn_time(60.0), 35.0))
+	check("hero kill gold: 300 minus 60 per death streak, at least 150",
+		ObjectiveData.kill_gold(0) == 300 and ObjectiveData.kill_gold(2) == 180 and ObjectiveData.kill_gold(9) == 150)
+	var lairs_ok = true
+	for key in ObjectiveData.LAIRS:
+		for c in ObjectiveData.LAIRS[key]["creatures"]:
+			if not GameData.CREATURES.has(c):
+				lairs_ok = false
+	check("objectives: lair creatures exist; the boss chain ends with the Balrog and repeats it",
+		lairs_ok and ObjectiveData.boss_at(2)["key"] == "balrog" and ObjectiveData.boss_at(7)["key"] == "balrog")

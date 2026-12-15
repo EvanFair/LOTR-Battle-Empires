@@ -46,7 +46,7 @@ Read this first if you are a new developer or agent picking up LOTR Battle Empir
 | M10 | Battle for Middle-earth asset import (.big, INI, W3D to glTF, portraits, audio) | **Blocked:** the owner has not uploaded the BFME mod files yet. |
 | M11 | Bots learn everything, LAN pass, balance | Not started |
 
-A data-only task was also started and has not been done: `source/lotr/data/HeroKits.gd`, `ItemData.gd`, `PowerData.gd` and `ObjectiveData.gd`. The tables are described in plan Parts C5, C7, D and E; numbers come from omoba-bevy.
+The data tables are done: `source/lotr/data/HeroKits.gd`, `ItemData.gd`, `PowerData.gd` and `ObjectiveData.gd` (plan Parts C5, C7, D and E; numbers from omoba-bevy). M6-M9 wire them in.
 
 ## Suggested next steps
 1. Check out `dev`. Finish M1: migrate every unit to Stats / Status / BuffManager, give heroes `buff_list()`, and replicate buffs. Keep CombatTest and RulesTest green.
