@@ -8,7 +8,7 @@ const TipArea = preload("res://source/lotr/hud/widgets/TipArea.gd")
 const Tooltips = preload("res://source/lotr/hud/widgets/Tooltips.gd")
 
 const COL_W = 74.0
-const ROW_H = 27.0
+const ROW_H = 18.0  # 10 stats in 5 rows fit the plate; icons are drawn at 27 px and scaled
 
 # id, title, property that must exist (or ""), colour
 const STATS = [
@@ -53,8 +53,8 @@ func _ensure_rows(h):
 		row.position = Vector2((i % 2) * COL_W, (i / 2) * ROW_H)
 		row.mouse_filter = Control.MOUSE_FILTER_STOP
 		row.draw.connect(_draw_row_icon.bind(row, s[0], s[3]))
-		var l = HudTheme.label(row, "", 15, HudTheme.TEXT, "bold")
-		l.position = Vector2(24, 2)
+		var l = HudTheme.label(row, "", 13, HudTheme.TEXT, "bold")
+		l.position = Vector2(17, -1)
 		add_child(row)
 		row.tip = _tip.bind(s[0])
 		_rows[s[0]] = row
@@ -161,6 +161,7 @@ func _tip(id):
 
 
 func _draw_row_icon(row, id, color):
+	row.draw_set_transform(Vector2(0, 0), 0.0, Vector2.ONE * (ROW_H / 27.0))
 	var c = Vector2(11, 14)
 	var o = Color(0, 0, 0, 0.9)
 	match id:

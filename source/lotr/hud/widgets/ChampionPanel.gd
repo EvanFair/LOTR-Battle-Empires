@@ -49,12 +49,12 @@ func build(match_ref):
 	# stats plate
 	var stat_plate = Panel.new()
 	stat_plate.add_theme_stylebox_override("panel", HudTheme.flat_box(Color(0.03, 0.035, 0.05, 0.88), Color("5a4a2a"), 1, 4, 0))
-	stat_plate.position = Vector2(0, 92)
-	stat_plate.size = Vector2(158, 98)
+	stat_plate.position = Vector2(0, 80)
+	stat_plate.size = Vector2(158, 108)
 	stat_plate.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(stat_plate)
 	stats = StatBlock.new()
-	stats.position = Vector2(6, 98)
+	stats.position = Vector2(6, 88)
 	add_child(stats)
 	portrait = PortraitFrame.new()
 	portrait.build(176)
