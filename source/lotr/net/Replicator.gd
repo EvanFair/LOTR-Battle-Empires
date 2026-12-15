@@ -25,6 +25,7 @@ var _targets = {}  # net_id -> [Vector3, yaw]
 var _ready_peers = {}
 var _resource_amounts_sent = {}
 var _heard_from_host = false
+var _status_ids = {}  # client: net ids that had status / buffs in the last slow state (cleared when they drop out)
 
 
 func _ready():
@@ -205,8 +206,7 @@ func _send_slow():
 				"id": h.net_id, "level": h.level, "xp": h.xp, "mana": h.mana, "mana_max": h.mana_max,
 				"hp_max": h.hp_max, "dead": h.dead, "respawn": max(0.0, h.respawn_at - now),
 				"cds": cds, "recall": h.recall_left(), "ranks": h.ranks,
-				"stun": max(0.0, h.stunned_until - now), "root": max(0.0, h.rooted_until - now),
-				"flags": h.status.to_mask(), "buffs": h.bm.to_net(),
+				"flags": h.status.to_mask(), "buffs": h.bm.to_net(), "stats": h.stats.to_net(),
 				"items": h.items.map(func(it): return [it.key, max(0.0, it.ready_at - now)]),
 			}
 		)
@@ -231,7 +231,21 @@ func _send_slow():
 		if _resource_amounts_sent.get(r.net_id, -1) != r.amount:
 			_resource_amounts_sent[r.net_id] = r.amount
 			resources[r.net_id] = r.amount
-	_rpc_slow.rpc(players, heroes, buildings, squad_list, resources, _match.tower_progress())
+	_rpc_slow.rpc(players, heroes, buildings, squad_list, resources, _match.tower_progress(), _unit_status())
+
+
+func _unit_status() -> Array:
+	"""Status flags and buffs of every non-hero unit that has any (heroes send theirs in the hero
+	block): [[net_id, flags mask, bm.to_net()], ...]. Units missing from the list are clean."""
+	var out = []
+	for u in get_tree().get_nodes_in_group("units"):
+		if u.get("unit_kind") == "hero" or u.get("bm") == null or u.net_id == 0:
+			continue
+		var mask = u.status.to_mask()
+		if mask == 0 and u.bm.is_empty():
+			continue
+		out.append([u.net_id, mask, u.bm.to_net()])
+	return out
 
 
 func squad_summaries() -> Array:
@@ -295,12 +309,24 @@ func _rpc_fast(data: PackedByteArray, fx_list):
 
 
 @rpc("authority", "reliable")
-func _rpc_slow(players, heroes, buildings, squad_list, resources, towers = []):
+func _rpc_slow(players, heroes, buildings, squad_list, resources, towers = [], unit_status = []):
 	for i in range(min(towers.size(), _match.tower_state.size())):
 		_match.tower_state[i].progress = towers[i][0]
 		_match.tower_state[i].claimer = towers[i][1]
 	_heard_from_host = true
 	var now = GameData.now()
+	var flagged = {}
+	for e in unit_status:
+		var u = _match.by_net_id(e[0])
+		if u != null and u.has_method("apply_net_status"):
+			u.apply_net_status(e[1], e[2])
+			flagged[e[0]] = true
+	for id in _status_ids:
+		if not flagged.has(id):
+			var u = _match.by_net_id(id)
+			if u != null and u.has_method("apply_net_status"):
+				u.apply_net_status(0, [])
+	_status_ids = flagged
 	for pd in players:
 		var p = _match.player_for_slot(pd.slot)
 		if p == null:
@@ -332,10 +358,8 @@ func _rpc_slow(players, heroes, buildings, squad_list, resources, towers = []):
 		h.set_dead(hd.dead)
 		h.recall_until = now + hd.recall if hd.recall > 0.0 else 0.0
 		h.ranks = hd.ranks
-		h.stunned_until = now + hd.stun
-		h.rooted_until = now + hd.get("root", 0.0)
-		h.status.from_mask(hd.get("flags", 0))
-		h.bm.set_net(hd.get("buffs", []))
+		h.apply_net_status(hd.get("flags", 0), hd.get("buffs", []))
+		h.stats.set_net(hd.get("stats", []))
 		h.items = hd.items.map(func(it): return {"key": it[0], "ready_at": now + it[1]})
 	for bd in buildings:
 		var b = _match.by_net_id(bd.id)

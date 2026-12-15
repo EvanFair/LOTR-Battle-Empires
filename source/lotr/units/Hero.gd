@@ -254,7 +254,7 @@ func use_item(slot: int) -> String:
 		if a.has("heal"):
 			Combat.heal(self, u, float(a.heal))
 		if a.has("stat"):
-			u.apply_buff(a.stat, a.mult, a.duration, self)
+			u.bm.add(StatModBuff.from_data(a.stat, a.mult, a.duration), self)
 	it.ready_at = now + a.cooldown
 	var match_node = get_tree().get_first_node_in_group("lotr_match")
 	match_node.fx("nova", global_position, global_position + Vector3(a.radius, 0, 0))

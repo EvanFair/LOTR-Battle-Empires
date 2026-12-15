@@ -68,26 +68,18 @@ func has_banner() -> bool:
 
 
 # --- wedge: the first blow on a fresh target hits harder ---------------------------------------------------
-func _land_pending_hit():
-	if _pending_hit == null or GameData.now() < _pending_hit.at:
-		return
-	var bonus = 1.0
-	if squad != null and is_instance_valid(squad):
-		var f = GameData.FORMATIONS.get(squad.formation, {})
-		if f.has("first_hit"):
-			var t = _pending_hit.target
-			var now = GameData.now()
-			if t != _first_target or now - _first_time > 5.0:
-				bonus = f.first_hit
-				_first_target = t
-				_first_time = now
-	if bonus > 1.0:
-		var saved = attack_damage
-		attack_damage = saved * bonus
-		super()
-		attack_damage = saved
-	else:
-		super()
+func _hit_mult(t) -> float:
+	if squad == null or not is_instance_valid(squad):
+		return 1.0
+	var f = GameData.FORMATIONS.get(squad.formation, {})
+	if not f.has("first_hit"):
+		return 1.0
+	var now = GameData.now()
+	if t != _first_target or now - _first_time > 5.0:
+		_first_target = t
+		_first_time = now
+		return f.first_hit
+	return 1.0
 
 
 # --- stance leash: Defensive / Hold Ground soldiers do not chase far ----------------------------------------
@@ -147,5 +139,5 @@ func _try_hit(target):
 		match_node.fx("blast", global_position, global_position)
 	for other in Combat.enemies_in_radius(self, global_position, EXPLODE_RADIUS + _target_radius(target), get_tree()):
 		var falloff = 1.0 if other == target or other.unit_kind == "building" else 0.5
-		Combat.deal_damage(self, other, attack_damage * damage_mult * falloff, Combat.PHYSICAL, Combat.BASIC, ["aoe", "siege"])
+		Combat.deal_damage(self, other, stats.attack_damage * falloff, Combat.PHYSICAL, Combat.BASIC, ["aoe", "siege"])
 	hp = 0

@@ -159,10 +159,19 @@ func _draw_hero(h, p: Vector2):
 	draw_string_outline(name_font, Vector2(p.x - nw / 2.0, name_y), h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0, 0, 0, 0.95))
 	draw_string(name_font, Vector2(p.x - nw / 2.0, name_y), h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(HudTheme.TEXT).lerp(col, 0.25))
 	var cc = ""
-	if h.is_stunned():
-		cc = "Stunned"
-	elif h.rooted_until > GameData.now():
+	var st = h.status
+	if st.stunned or st.airborne:
+		cc = "Knocked up" if st.airborne and not st.stunned else "Stunned"
+	elif st.feared:
+		cc = "Terrified"
+	elif st.charmed:
+		cc = "Charmed"
+	elif st.taunted:
+		cc = "Taunted"
+	elif st.rooted:
 		cc = "Rooted"
+	elif st.silenced:
+		cc = "Silenced"
 	if cc != "":
 		var cw = name_font.get_string_size(cc, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 		var pulse = 0.75 + 0.25 * sin(Time.get_ticks_msec() / 90.0)

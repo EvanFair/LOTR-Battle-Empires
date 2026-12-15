@@ -392,7 +392,7 @@ func on_creature_slain(creature, killer_player):
 		var buff = data.buff
 		for u in get_tree().get_nodes_in_group("units"):
 			if u.is_alive() and u.unit_kind in ["hero", "troop"] and Teams.is_ally(u.player, killer_player):
-				u.apply_buff(buff.stat, buff.mult, buff.duration)
+				u.bm.add(StatModBuff.from_data(buff.stat, buff.mult, buff.duration))
 		broadcast_toast("%s's team slew the %s! %s: +%d%% damage for %ds" % [
 			killer_player.player_name, data.name, buff.name, int((buff.mult - 1.0) * 100), int(buff.duration)])
 		fx("horn", creature.global_position, creature.global_position)

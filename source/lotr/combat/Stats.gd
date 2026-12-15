@@ -217,6 +217,11 @@ func finish():
 	value[S.TENACITY] = clampf(value[S.TENACITY], 0.0, GameData.TENACITY_CAP)
 	value[S.MAX_HP] = maxf(1.0, value[S.MAX_HP])
 	value[S.ATTACK_RANGE] = maxf(0.0, value[S.ATTACK_RANGE])
+	_publish()
+
+
+func _publish():
+	"""Copy the value array into the named read-only fields (stats.armour, ...)."""
 	max_hp = value[S.MAX_HP]
 	hp_regen = value[S.HP_REGEN]
 	max_mana = value[S.MAX_MANA]
@@ -239,6 +244,34 @@ func finish():
 	armour_pen_pct = clampf(value[S.ARMOUR_PEN_PCT], 0.0, 1.0)
 	magic_pen_flat = value[S.MAGIC_PEN_FLAT]
 	magic_pen_pct = clampf(value[S.MAGIC_PEN_PCT], 0.0, 1.0)
+
+
+# --- replication (2 Hz slow state, heroes) -------------------------------------------------------
+func to_net() -> Array:
+	"""Final values for client HUDs: [22 values..., armour_before_buffs, base_move_speed, AD mult,
+	AS mult, MS mult]. Clients do not rebuild Stats; they show these."""
+	var out = []
+	for i in range(COUNT):
+		out.append(snappedf(value[i], 0.001))
+	out.append(snappedf(armour_before_buffs, 0.01))
+	out.append(snappedf(base_move_speed, 0.01))
+	for i in [S.ATTACK_DAMAGE, S.ATTACK_SPEED, S.MOVE_SPEED]:
+		out.append(snappedf(mult_part[i], 0.001))
+	return out
+
+
+func set_net(arr: Array):
+	if arr.size() < COUNT + 5:
+		return
+	for i in range(COUNT):
+		value[i] = arr[i]
+	armour_before_buffs = arr[COUNT]
+	base_move_speed = arr[COUNT + 1]
+	var k = COUNT + 2
+	for i in [S.ATTACK_DAMAGE, S.ATTACK_SPEED, S.MOVE_SPEED]:
+		mult_part[i] = arr[k]
+		k += 1
+	_publish()
 
 
 # --- reading ------------------------------------------------------------------------------------

@@ -167,22 +167,8 @@ func _physics_process(delta):
 
 # --- buffs, status and stats (see source/lotr/combat/) ------------------------------------------------------
 func apply_buff(stat: String, mult: float, duration: float, source = null):
-	"""Old-style timed multiplier, now a real Buff. stat: damage | attack_speed | speed (multipliers)
-	or armor (a fraction added, e.g. 0.3). The strongest buff and the strongest debuff of a stat
-	apply; a speed < 1 is a slow (one per source, floor 30% of base speed)."""
-	var buff = null
-	match stat:
-		"damage":
-			buff = StatModBuff.new("mod_damage_up" if mult >= 1.0 else "mod_damage_down", duration).best_mult("attack_damage", mult)
-		"attack_speed":
-			buff = StatModBuff.new("mod_attack_speed_up" if mult >= 1.0 else "mod_attack_speed_down", duration).best_mult("attack_speed", mult)
-		"speed":
-			if mult >= 1.0:
-				buff = HasteBuff.new(mult - 1.0, duration)
-			else:
-				buff = SlowBuff.new(1.0 - mult, duration)
-		"armor":
-			buff = StatModBuff.new("armor_up", duration).best_flat("armour", Stats.points_from_fraction(mult))
+	"""Legacy shim: use bm.add(StatModBuff.from_data(stat, mult, duration), source)."""
+	var buff = StatModBuff.from_data(stat, mult, duration)
 	if buff != null:
 		bm.add(buff, source)
 
@@ -192,14 +178,12 @@ func stun(duration: float, source = null):
 
 
 func is_stunned() -> bool:
-	if puppet:
-		return GameData.now() < stunned_until
+	"""Legacy shim: read status.stunned / status.airborne (replicated to puppets too)."""
 	return status.stunned or status.airborne
 
 
 func is_rooted() -> bool:
-	if puppet:
-		return GameData.now() < rooted_until or is_stunned()
+	"""Legacy shim: read status.can_move."""
 	return status.rooted or is_stunned()
 
 
@@ -308,6 +292,16 @@ func _legacy_buffs() -> Array:
 				elif m[1] == "best_flat" and name == "armour":
 					out.append({"stat": "armor", "mult": Stats.fraction_from_points(m[2]), "until": until})
 	return out
+
+
+func apply_net_status(mask: int, net_buffs: Array):
+	"""Client puppets: status flags and buffs from the host's slow state (Replicator). The legacy
+	stunned_until / rooted_until mirrors are rebuilt from the replicated timers."""
+	status.from_mask(mask)
+	bm.set_net(net_buffs)
+	var now = GameData.now()
+	stunned_until = now + bm.net_remaining(["stun", "knockup", "fear", "charm", "taunt"]) if status.is_hard_cc() else 0.0
+	rooted_until = now + bm.net_remaining(["root"]) if status.rooted else 0.0
 
 
 func buff_list() -> Array:
@@ -423,9 +417,9 @@ func _try_hit(target):
 	_face(target.global_position)
 	notify_attack()
 	# the blow lands partway into the swing (or the arrow leaves the string); towers fire at once
-	var windup = min(0.3, attack_interval * 0.3) / attack_speed_mult
+	var windup = min(0.3, 0.3 / maxf(0.05, stats.attack_speed))
 	if unit_kind == "building" or windup < 0.05:
-		Combat.attack(self, target, attack_damage * damage_mult)
+		Combat.attack(self, target, stats.attack_damage * _hit_mult(target))
 	else:
 		_pending_hit = {"target": target, "at": now + windup}
 
@@ -442,7 +436,12 @@ func _land_pending_hit():
 		return
 	if global_position_yless.distance_to(target.global_position_yless) > attack_range + _target_radius(target) + 1.0:
 		return
-	Combat.attack(self, target, attack_damage * damage_mult)
+	Combat.attack(self, target, stats.attack_damage * _hit_mult(target))
+
+
+func _hit_mult(_target) -> float:
+	"""Extra multiplier on one basic attack, decided as it lands (Troop: the Wedge first blow)."""
+	return 1.0
 
 
 func notify_attack():

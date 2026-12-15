@@ -21,6 +21,23 @@ func _init(buff_key = "stat_mod", seconds = 5.0, is_negative = false):
 		negative = true
 
 
+static func from_data(stat: String, factor: float, seconds: float):
+	"""A buff from the GameData tables' {stat, mult, duration} shape (abilities, items, lair rewards).
+	stat: damage | attack_speed | speed (multipliers) or armor (a damage-reduction fraction, e.g. 0.3).
+	A speed below 1 is a SlowBuff (one per source, floor 30% of base), above 1 a HasteBuff; the rest
+	are best_mult / best_flat StatModBuffs (strongest buff and strongest debuff of a stat apply)."""
+	match stat:
+		"damage":
+			return StatModBuff.new("mod_damage_up" if factor >= 1.0 else "mod_damage_down", seconds).best_mult("attack_damage", factor)
+		"attack_speed":
+			return StatModBuff.new("mod_attack_speed_up" if factor >= 1.0 else "mod_attack_speed_down", seconds).best_mult("attack_speed", factor)
+		"speed":
+			return HasteBuff.new(factor - 1.0, seconds) if factor >= 1.0 else SlowBuff.new(1.0 - factor, seconds)
+		"armor":
+			return StatModBuff.new("armor_up", seconds).best_flat("armour", Stats.points_from_fraction(factor))
+	return null
+
+
 func flat(stat_name: String, amount: float):
 	mods.append([Stats.idx(stat_name), "flat", amount])
 	return self

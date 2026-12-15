@@ -1,26 +1,14 @@
 extends Control
-## The row of buff / debuff icons above the champion panel. Reads what the hero exposes today:
-## `buffs` ({stat, mult, until}), stunned_until, rooted_until, recall_until. (Clients only get the
-## stun and recall timers through the Replicator for now.)
+## The row of buff / debuff icons above the champion panel. Reads the hero's buff_list() (one entry
+## per buff key, built from the BuffManager on the host and from the replicated slow state on clients),
+## plus Recall, which is not a buff.
 
 const HudTheme = preload("res://source/lotr/hud/widgets/HudTheme.gd")
 const BuffIcon = preload("res://source/lotr/hud/widgets/BuffIcon.gd")
 const Tooltips = preload("res://source/lotr/hud/widgets/Tooltips.gd")
 
 const ICON_PX = 34.0
-# stat + direction -> [status art, name, description]
-const KINDS = {
-	"stun": ["stun", "Stunned", "You cannot move, attack or cast."],
-	"root": ["root", "Rooted", "You cannot move."],
-	"recall": ["recall", "Recalling", "Returning to the Town Center. Moving, casting or taking damage cancels it."],
-	"speed_up": ["haste", "Haste", "Moving faster."],
-	"speed_down": ["slow", "Slowed", "Moving slower."],
-	"attack_speed_up": ["haste", "Battle Rhythm", "Attacking faster."],
-	"attack_speed_down": ["slow", "Sluggish", "Attacking slower."],
-	"damage_up": ["damage_up", "Empowered", "Dealing more damage."],
-	"damage_down": ["weaken", "Weakened", "Dealing less damage."],
-	"armor_up": ["armor_up", "Fortified", "Taking less damage."],
-}
+const RECALL = ["recall", "Recalling", "Returning to the Town Center. Moving, casting or taking damage cancels it."]
 
 var _icons = {}  # id -> BuffIcon
 var _totals = {}  # id -> longest remaining time seen (the duration)
@@ -30,24 +18,17 @@ func update_from(h):
 	var now = GameData.now()
 	var entries = {}
 	if h != null and not h.dead:
-		if h.stunned_until > now:
-			entries["stun"] = {"kind": "stun", "left": h.stunned_until - now, "debuff": true}
-		elif h.get("rooted_until") != null and h.rooted_until > now:
-			entries["root"] = {"kind": "root", "left": h.rooted_until - now, "debuff": true}
 		if h.recall_until > now:
-			entries["recall"] = {"kind": "recall", "left": h.recall_until - now, "debuff": false}
-		for b in h.buffs:
-			var up = b.mult >= 1.0 or b.stat == "armor"
-			var kind = "%s_%s" % [b.stat, "up" if up else "down"]
-			if not KINDS.has(kind):
-				continue
-			var id = "%s_%s" % [b.stat, "up" if up else "down"]
-			var left = b.until - now
-			if left > 0.0 and (not entries.has(id) or entries[id].left < left):
-				var stacks = 1
-				if entries.has(id):
-					stacks = entries[id].stacks + 1
-				entries[id] = {"kind": kind, "left": left, "debuff": not up, "stacks": stacks, "mult": b.mult}
+			entries["recall"] = {"spec": RECALL, "left": h.recall_until - now, "total": 0.0, "debuff": false, "stacks": 1}
+		for b in h.buff_list():
+			var left = b.remaining if b.remaining < 9000.0 else 0.0
+			var total = b.duration if b.duration > 0.0 and b.duration < 9000.0 else 0.0
+			var ic = b.icon if b.icon != "" else ("weaken" if b.negative else "damage_up")
+			var title = b.title if b.title != "" else b.key.capitalize()
+			entries[b.key] = {
+				"spec": [ic, title, b.tooltip], "left": left, "total": total,
+				"debuff": b.negative, "stacks": b.stacks,
+			}
 	for id in _icons.keys():
 		if not entries.has(id):
 			_icons[id].queue_free()
@@ -62,11 +43,11 @@ func update_from(h):
 			icon.build(ICON_PX)
 			add_child(icon)
 			_icons[id] = icon
-			var spec = KINDS[e.kind]
-			icon.tip = _tip.bind(spec, id)
-		_totals[id] = maxf(_totals.get(id, 0.0), e.left)
+			icon.tip = _tip.bind(e.spec, id)
+		_totals[id] = e.total if e.total > 0.0 else maxf(_totals.get(id, 0.0), e.left)
 		icon.position = Vector2(x, 0)
-		icon.apply(HudTheme.status_tex(KINDS[e.kind][0]), e.left / maxf(0.01, _totals[id]), e.get("stacks", 1), e.debuff)
+		var frac = e.left / maxf(0.01, _totals[id]) if _totals[id] > 0.0 else 1.0
+		icon.apply(HudTheme.status_tex(e.spec[0]), frac, e.stacks, e.debuff)
 		x += ICON_PX + 4.0
 	size = Vector2(maxf(x, 1.0), ICON_PX)
 

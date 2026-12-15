@@ -75,36 +75,35 @@ func update_from(h):
 
 
 func _hero_speed(h) -> float:
-	var base = GameData.HEROES[h.hero_key].speed
-	return base * h.speed_mult * (1.0 + h.speed_bonus)
+	return h.stats.move_speed
 
 
 func _attack_speed(h) -> float:
-	return h.attack_speed_mult * (1.0 + h.attack_speed_bonus) / maxf(0.1, h.attack_interval)
+	return h.stats.attack_speed
 
 
 func _value(h, id) -> String:
 	match id:
 		"ad":
-			return str(int(round(h.attack_damage * h.damage_mult)))
+			return str(int(round(h.stats.attack_damage)))
 		"ap":
-			return str(int(round(h.ability_power)))
+			return str(int(round(h.stats.ability_power)))
 		"armor":
-			return "%d%%" % int(round(h.armor * 100.0))
+			return "%d%%" % int(round(h.stats.armour_fraction() * 100.0))
 		"mr":
-			return "%d%%" % int(round(h.magic_resist * 100.0))
+			return "%d%%" % int(round(h.stats.magic_fraction() * 100.0))
 		"as":
 			return "%.2f" % _attack_speed(h)
 		"ms":
 			return "%.1f" % _hero_speed(h)
 		"range":
-			return "%.1f" % h.attack_range
+			return "%.1f" % h.stats.attack_range
 		"regen":
-			return "%.1f" % (h.get("hp_regen") if h.get("hp_regen") != null else h.mana_regen)
+			return "%.1f" % h.stats.hp_regen
 		"crit":
-			return "%d%%" % int(round(h.crit_chance * 100.0))
+			return "%d%%" % int(round(h.stats.crit_chance * 100.0))
 		"haste":
-			return str(int(round(h.ability_haste)))
+			return str(int(round(h.stats.ability_haste)))
 	return ""
 
 
@@ -121,33 +120,33 @@ func _tip(id):
 				"Damage of each basic attack.",
 				"Base (level %d): %d" % [h.level, int(base.damage)],
 				"Items: +%d" % int(items),
-				"Buffs: x%.2f" % h.damage_mult,
+				"Buffs: x%.2f" % h.stats.mult_part[Stats.S.ATTACK_DAMAGE],
 			])
 		"armor":
 			return Tooltips.stat("Armor", _value(h, id), [
 				"Reduces all damage you take.",
 				"Items: %d%%" % int(round(h.item_bonus("armor") * 100.0)),
-				"Buffs: +%d%%" % int(round((h.armor - h._base_armor) * 100.0)) if h._base_armor >= 0.0 else "",
+				"Buffs: +%d%%" % int(round((h.stats.armour_fraction() - Stats.fraction_from_points(h.stats.armour_before_buffs)) * 100.0)),
 			])
 		"as":
 			return Tooltips.stat("Attack Speed", _value(h, id) + " / s", [
 				"Basic attacks per second.",
 				"Base: %.2f (one every %.2fs)" % [1.0 / data.interval, data.interval],
 				"Items: +%d%%" % int(round(h.item_bonus("attack_speed") * 100.0)),
-				"Buffs: x%.2f" % h.attack_speed_mult,
+				"Buffs: x%.2f" % h.stats.mult_part[Stats.S.ATTACK_SPEED],
 			])
 		"ms":
 			return Tooltips.stat("Move Speed", _value(h, id), [
 				"Distance covered per second.",
 				"Base: %.1f" % data.speed,
 				"Items: +%d%%" % int(round(h.item_bonus("speed") * 100.0)),
-				"Buffs and slows: x%.2f" % h.speed_mult,
+				"Buffs and slows: x%.2f" % (h.stats.move_speed / maxf(0.01, h.stats.base_move_speed * (1.0 + h.item_bonus("speed")))),
 			])
 		"range":
 			return Tooltips.stat("Attack Range", _value(h, id), ["How far your basic attacks reach.", "Ranged heroes shoot, others strike in melee."])
 		"regen":
 			return Tooltips.stat("Regeneration", _value(h, id), [
-				"Mana regenerated each second: %.1f" % h.mana_regen,
+				"Mana regenerated each second: %.1f" % h.stats.mana_regen,
 				"Standing at your Town Center restores health and mana quickly.",
 			])
 		"ap":

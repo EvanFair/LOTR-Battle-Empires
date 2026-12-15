@@ -41,7 +41,7 @@ static func cast(match_node, hero, key: String, target_pos, target_unit) -> Stri
 	if hero.mana < ability.mana:
 		return "Not enough mana for %s" % ability.name
 	if not hero.status.can_cast:
-		return "You are stunned" if hero.is_stunned() else ("You are silenced" if hero.status.silenced else "You cannot cast right now")
+		return "You are stunned" if (hero.status.stunned or hero.status.airborne) else ("You are silenced" if hero.status.silenced else "You cannot cast right now")
 	var result = ""
 	match ability.kind:
 		"execute_strike", "strike", "pin_shot":
@@ -199,7 +199,7 @@ static func _move_hero_to(hero, target_pos, distance, time = 0.18):
 		return "Too close"
 	if hero.status.grounded:
 		return "You cannot dash right now"
-	if hero.is_rooted():
+	if not hero.status.can_move:
 		return "You are rooted"
 	var dest = hero.global_position + dir.normalized() * min(dir.length(), distance)
 	var nav_map = hero.find_child("Movement").get_navigation_map()
@@ -238,7 +238,7 @@ static func _leap(match_node, hero, ability, target_pos):
 
 static func _buff_self(hero, ability):
 	for stat in ability.get("buffs", {}):
-		hero.apply_buff(stat, ability.buffs[stat], ability.duration, hero)
+		hero.bm.add(StatModBuff.from_data(stat, ability.buffs[stat], ability.duration), hero)
 	if ability.has("heal"):
 		Combat.heal(hero, hero, float(ability.heal))
 	return ""
@@ -257,9 +257,9 @@ static func _rally(match_node, hero, ability):
 			if ability.has("heal"):
 				Combat.heal(hero, unit, float(ability.heal))
 			if ability.has("stat") and (not is_hero or ability.get("heroes_too", false) or unit == hero):
-				unit.apply_buff(ability.stat, ability.mult, ability.duration, hero)
+				unit.bm.add(StatModBuff.from_data(ability.stat, ability.mult, ability.duration), hero)
 		elif ability.has("enemy_slow") and unit.unit_kind != "building":
-			unit.apply_buff("speed", ability.enemy_slow, ability.duration * 0.5, hero)
+			unit.bm.add(SlowBuff.new(1.0 - ability.enemy_slow, ability.duration * 0.5), hero)
 	return ""
 
 
@@ -293,8 +293,8 @@ static func _team_haste(match_node, hero, ability):
 		if unit.unit_kind not in ["troop", "hero"]:
 			continue
 		if unit.global_position.distance_to(hero.global_position) <= ability.radius:
-			unit.apply_buff("speed", ability.speed, ability.duration, hero)
+			unit.bm.add(StatModBuff.from_data("speed", ability.speed, ability.duration), hero)
 			if ability.has("damage_mult"):
-				unit.apply_buff("damage", ability.damage_mult, ability.duration, hero)
+				unit.bm.add(StatModBuff.from_data("damage", ability.damage_mult, ability.duration), hero)
 			unit.bm.cleanse(Buff.ROOT)  # shrugs off roots
 	return ""

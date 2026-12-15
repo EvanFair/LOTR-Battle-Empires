@@ -177,6 +177,7 @@ func _run():
 	_test_shields()
 	_test_lifesteal_and_credit()
 	_test_units_and_shims()
+	_test_migration_and_replication()
 
 
 func _test_stats():
@@ -656,3 +657,47 @@ func _test_units_and_shims():
 	HeroAbilities.hit(h, target, {"kind": "strike", "damage": 0.0, "stun": 1.0})
 	check("ability hit() stuns through the BuffManager", target.is_stunned())
 	h.hero_key = old_key
+
+
+func _test_migration_and_replication():
+	"""M1 finish: data-driven buffs, Wedge through the hit hook, buffs/status/stats replicated for every unit."""
+	check("from_data: speed < 1 is a slow, > 1 a haste", StatModBuff.from_data("speed", 0.7, 3.0) is SlowBuff and StatModBuff.from_data("speed", 1.3, 3.0) is HasteBuff)
+	check("from_data: damage / attack_speed / armor are stat mods", StatModBuff.from_data("damage", 1.2, 3.0).key == "mod_damage_up" and StatModBuff.from_data("attack_speed", 0.8, 3.0).key == "mod_attack_speed_down" and StatModBuff.from_data("armor", 0.2, 3.0).key == "armor_up")
+	var t = dummy_troop()
+	t.bm.add(StatModBuff.from_data("damage", 1.5, 4.0), hero())
+	t.rebuild_stats()
+	check("basic attacks read stats.attack_damage (buffs included)", near(t.stats.attack_damage, t.attack_damage * t.damage_mult, 0.01) and t.stats.mult_part[Stats.S.ATTACK_DAMAGE] > 1.49)
+	# slow state: every non-hero unit with a status or buff is listed, clean ones are not
+	var rep = _match.replicator
+	var clean = dummy_troop(true, 2.0)
+	fresh(clean)
+	t.stun(2.0)
+	if rep != null and rep.has_method("_unit_status"):
+		var ids = {}
+		for e in rep._unit_status():
+			ids[e[0]] = e
+		check("slow state lists a stunned troop (flags + buffs)", ids.has(t.net_id) and (ids[t.net_id][1] & t.status.to_mask()) != 0 and ids[t.net_id][2].size() >= 1)
+		check("slow state leaves clean units out", not ids.has(clean.net_id))
+	else:
+		check("Replicator found for the slow-state check", false)
+	# a client puppet applying what the host sent
+	var mask = t.status.to_mask()
+	var net = t.bm.to_net()
+	var p = dummy_troop(true, 4.0)
+	fresh(p)
+	p.puppet = true
+	p.apply_net_status(mask, net)
+	var keys = p.buff_list().map(func(e): return e.key)
+	check("puppet: replicated stun sets status and the stunned_until mirror", p.status.stunned and not p.status.can_move and p.is_stunned() and p.stunned_until > GameData.now() + 1.0)
+	check("puppet: buff_list() shows the replicated buffs", keys.has("stun") and keys.has("mod_damage_up"))
+	p.apply_net_status(0, [])
+	check("puppet: an empty update clears status and buffs", not p.status.stunned and p.status.can_move and p.buff_list().is_empty() and p.stunned_until == 0.0)
+	p.puppet = false
+	p.bm.rebuild_status()
+	# hero stats for client HUDs
+	var h = hero()
+	h.rebuild_stats()
+	var s2 = Stats.new()
+	s2.set_net(h.stats.to_net())
+	check("hero stats round-trip through the slow state", near(s2.attack_damage, h.stats.attack_damage, 0.01) and near(s2.armour, h.stats.armour, 0.01) and near(s2.move_speed, h.stats.move_speed, 0.01) and near(s2.attack_speed, h.stats.attack_speed, 0.01))
+	fresh(t)

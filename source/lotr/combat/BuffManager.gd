@@ -495,3 +495,13 @@ func to_net() -> Array:
 func set_net(list_from_host: Array):
 	var now = GameData.now()
 	net_list = list_from_host.map(func(e): return [e[0], e[1], now + e[2], e[3]])
+
+
+func net_remaining(keys: Array) -> float:
+	"""Client puppets: the longest replicated time left among these buff keys."""
+	var now = GameData.now()
+	var best = 0.0
+	for e in net_list:
+		if e[0] in keys:
+			best = maxf(best, e[2] - now)
+	return best
