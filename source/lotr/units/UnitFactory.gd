@@ -112,7 +112,7 @@ static func _create_creature(params):
 	stats["ranged"] = false
 	var unit = _new_unit(CreatureScript, params, stats)
 	unit.unit_kind = "creature"
-	unit.unit_class = "infantry" if params.creature != "cave_troll" else "heavy"
+	unit.unit_class = "heavy" if data.get("boss", false) else "infantry"
 	unit.target_kind = unit.unit_class
 	unit.creature_key = params.creature
 	unit.display_name = data.name
@@ -139,7 +139,23 @@ static func _create_creature(params):
 				Art.recolor(troll, {"Barbarian_Head": Color(0.48, 0.55, 0.45), "Barbarian_ArmLeft": Color(0.46, 0.53, 0.43),
 					"Barbarian_ArmRight": Color(0.46, 0.53, 0.43), "Barbarian_Body": Color(0.36, 0.33, 0.28),
 					"Barbarian_LegLeft": Color(0.34, 0.31, 0.27), "Barbarian_LegRight": Color(0.34, 0.31, 0.27)})
-	_finish_mobile(unit, stats, 2.0 if params.creature != "cave_troll" else 5.2)
+		"fell_beast":
+			# placeholder until the BFME models (M10): a great dark spider-winged shape
+			_spider(unit, geometry, Color(0.12, 0.1, 0.12), 2.3)
+		"mumak":
+			var beast = _character(unit, geometry, "Barbarian", [], Color(1, 1, 1), 3.6, "melee2h", ["Barbarian_Cape"], ["troll", "granite_maul", 3.4])
+			if not Art.LOWPOLY:
+				Art.recolor(beast, {"Barbarian_Head": Color(0.5, 0.45, 0.4), "Barbarian_Body": Color(0.45, 0.4, 0.36),
+					"Barbarian_ArmLeft": Color(0.5, 0.45, 0.4), "Barbarian_ArmRight": Color(0.5, 0.45, 0.4),
+					"Barbarian_LegLeft": Color(0.42, 0.38, 0.34), "Barbarian_LegRight": Color(0.42, 0.38, 0.34)})
+		"balrog":
+			var demon = _character(unit, geometry, "Barbarian", ["2H_Axe"], Color(1, 1, 1), 3.2, "melee2h", [], ["troll", "granite_maul", 3.0])
+			if not Art.LOWPOLY:
+				Art.recolor(demon, {"Barbarian_Head": Color(0.25, 0.08, 0.05), "Barbarian_Body": Color(0.18, 0.06, 0.04),
+					"Barbarian_ArmLeft": Color(0.3, 0.1, 0.05), "Barbarian_ArmRight": Color(0.3, 0.1, 0.05),
+					"Barbarian_LegLeft": Color(0.2, 0.07, 0.04), "Barbarian_LegRight": Color(0.2, 0.07, 0.04),
+					"Barbarian_Cape": Color(0.9, 0.35, 0.05)})
+	_finish_mobile(unit, stats, 5.2 if data.get("boss", false) else 2.0)
 	return unit
 
 

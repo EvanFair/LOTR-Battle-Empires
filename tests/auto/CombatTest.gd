@@ -194,6 +194,7 @@ func _run():
 	_test_kits()
 	_test_summons_and_combos()
 	_test_items()
+	_test_objectives()
 	_test_score()
 
 
@@ -1438,3 +1439,45 @@ func _test_items():
 	h.recompute_stats()
 	for u in [victim, sneak]:
 		u.global_position = h.global_position + Vector3(50, 0, -50)
+
+
+# --- M8: objectives and match flow -----------------------------------------------------------------
+func _test_objectives():
+	check("flow: respawn is 5 s, +1.5 s a minute after minute 2, capped at 35 s",
+		near(ObjectiveData.respawn_time(1.0), 5.0) and near(ObjectiveData.respawn_time(10.0), 17.0) and near(ObjectiveData.respawn_time(40.0), 35.0))
+	check("flow: recall takes 7 s", near(hero().RECALL_TIME, 7.0))
+	var h = fresh(hero())
+	var foe = enemy_hero()
+	var mates = ally_heroes()
+	var mate = mates[0] if not mates.is_empty() else null
+	var chest = _me.treasury().supplies
+	foe.last_credit = {"killer": h, "assists": [mate] if mate != null else [], "victim_dstreak": 2, "victim_streak": 3}
+	Combat._reward_hero_kill(h, foe)
+	var got = _me.treasury().supplies - chest
+	var expect = 300 - 2 * 60 + ObjectiveData.SHUTDOWN_BONUS + (100 if mate != null else 0)
+	check("flow: hero kill pays 300 less 60 per victim death, plus shutdown and assist gold", got == expect, "(%d vs %d)" % [got, expect])
+	check("flow: a hero kill never pays less than 150", ObjectiveData.kill_gold(10) == 150)
+
+	h = fresh(hero())
+	ObjectiveBuffs.lair_buff(h, ObjectiveData.LAIRS.wargs)
+	var t = _troop_near(true, Vector3(2, 0, 0))
+	var lost = hp_lost(t, func(): Combat.deal_damage(h, t, 10.0, Combat.TRUE, Combat.BASIC, ["no_counter"]))
+	check("lairs: Frost hits deal extra damage and slow", h.bm.has_key("lair_frost") and lost > 10 and t.bm.has_type(Buff.SLOW), "(%d)" % lost)
+	var dmg0 = h.stats.attack_damage
+	ObjectiveBuffs.team_buff(_match, _me, ObjectiveData.LAIRS.troll.team_buff)
+	h.rebuild_stats()
+	check("lairs: the troll gives the whole team +15% damage", near(h.stats.attack_damage, dmg0 * 1.15, 0.6) and (mate == null or mate.bm.has_key("obj_troll-slayer")), "(%.1f -> %.1f)" % [dmg0, h.stats.attack_damage])
+
+	_match.boss.next_at = GameData.now()
+	_match._boss_tick()
+	var b = _match.boss.camp.members[0] if _match.boss.camp != null else null
+	check("bosses: the Fell Beast wakes in the boss pit first", b != null and b.creature_key == "fell_beast" and b.global_position.distance_to(MapGen.boss_site()) < 1.0)
+	if b != null:
+		SpatialGrid._built_frame = -1
+		Combat.deal_damage(h, b, 1000000.0, Combat.TRUE, Combat.SPELL, ["no_counter"])
+		_match._boss_tick()
+		check("bosses: slaying it buffs the team and the Mûmak comes 75 s later", not b.is_alive() and _match.boss.index == 1 and near(_match.boss.next_at - GameData.now(), ObjectiveData.BOSS_RESPAWN, 0.5) and h.bm.has_key("obj_wings_of_shadow") and _match.boss.camp == null)
+		check("bosses: the chain goes Fell Beast, Mûmak, Balrog, then repeats the Balrog", ObjectiveData.boss_at(1).key == "mumak" and ObjectiveData.boss_at(2).key == "balrog" and ObjectiveData.boss_at(5).key == "balrog")
+	_match.boss.next_at = INF
+	t.global_position = h.global_position + Vector3(50, 0, -50)
+	fresh(h)

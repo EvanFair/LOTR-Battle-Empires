@@ -649,7 +649,7 @@ const VILLAGER_STATS = {
 # --- the wild: jungle camps and the Cave Troll ---------------------------------------------------
 # Creatures belong to nobody. They ignore everything until struck, then the whole camp fights
 # back; dragged further than LEASH_RANGE from home they walk back and heal (MOBA leashing).
-const LEASH_RANGE = 14.0
+const LEASH_RANGE = ObjectiveData.LAIR_LEASH
 const CREATURES = {
 	# deer: harmless game you hunt for Food (never fight back)
 	"deer":
@@ -672,15 +672,35 @@ const CREATURES = {
 		"name": "Cave Troll", "hp": 2600, "damage": 60, "interval": 2.3, "range": 2.6,
 		"speed": 2.8, "sight": 9.0, "radius": 1.3, "armor": 0.2, "gold": 200, "xp": 400,
 		"team_gold": 120, "food": 300, "boss": true,
-		# whoever slays the troll: their team's heroes and troops hit harder for a while
-		"buff": {"name": "Troll-slayer", "stat": "damage", "mult": 1.25, "duration": 150.0},
+		# whoever slays the troll: their team gets ObjectiveData.LAIRS.troll.team_buff (M8)
+	},
+	# M8 boss chain (ObjectiveData.BOSS_CHAIN): one at a time in the boss pit from minute 4.
+	# Health is the plan's number x2.9, the same scale as the Cave Troll against its 900.
+	"fell_beast":
+	{
+		"name": "Fell Beast", "hp": 3200, "damage": 70, "interval": 1.6, "range": 2.8,
+		"speed": 3.4, "sight": 10.0, "radius": 1.4, "armor": 0.15, "gold": 250, "xp": 450,
+		"team_gold": 150, "food": 0, "boss": true,
+	},
+	"mumak":
+	{
+		"name": "Mûmak", "hp": 3800, "damage": 85, "interval": 2.2, "range": 3.2,
+		"speed": 2.6, "sight": 10.0, "radius": 2.0, "armor": 0.3, "gold": 300, "xp": 500,
+		"team_gold": 180, "food": 400, "boss": true,
+	},
+	"balrog":
+	{
+		"name": "Balrog of Moria", "hp": 4350, "damage": 100, "interval": 2.0, "range": 3.4,
+		"speed": 3.0, "sight": 11.0, "radius": 1.8, "armor": 0.25, "gold": 400, "xp": 650,
+		"team_gold": 250, "food": 0, "boss": true,
 	},
 }
 const CAMPS = {
-	"spiders": {"name": "Spider nest", "creatures": ["spider", "spider", "spider"], "respawn": 90.0},
-	"wargs": {"name": "Warg den", "creatures": ["warg", "warg"], "respawn": 90.0},
+	"spiders": {"name": "Spider nest", "creatures": ["spider", "spider", "spider"], "respawn": ObjectiveData.LAIRS.spiders.respawn},
+	"wargs": {"name": "Warg den", "creatures": ["warg", "warg"], "respawn": ObjectiveData.LAIRS.wargs.respawn},
 	"herd": {"name": "Deer herd", "creatures": ["deer", "deer", "deer"], "respawn": 50.0},
-	"troll": {"name": "Cave Troll pit", "creatures": ["cave_troll"], "respawn": 210.0},
+	"troll": {"name": "Cave Troll pit", "creatures": ["cave_troll"], "respawn": ObjectiveData.LAIRS.troll.respawn,
+		"first_spawn": ObjectiveData.LAIRS.troll.first_spawn},
 }
 
 # --- the shop (M7: data/ItemData.gd, plan E1) ----------------------------------------------------
@@ -819,8 +839,9 @@ func ability_at_rank(ability: Dictionary, rank: int) -> Dictionary:
 	return a
 
 
-func hero_respawn_time(level: int) -> float:
-	return HERO_RESPAWN_BASE + HERO_RESPAWN_PER_LEVEL * level
+func hero_respawn_time(_level: int = 0) -> float:
+	"""M8 (plan E3): 5 s, then +1.5 s per minute after minute 2, capped at 35 s."""
+	return ObjectiveData.respawn_time(now() / 60.0)
 
 
 func level_for_xp(xp: int) -> int:

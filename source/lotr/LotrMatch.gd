@@ -327,7 +327,11 @@ func _spawn_camps():
 	for site in MapGen.camp_sites():
 		var camp = {"key": site.camp, "pos": site.pos, "members": [], "respawn_at": -1.0}
 		camps.append(camp)
-		_populate_camp(camp)
+		var first = GameData.CAMPS[site.camp].get("first_spawn", 0.0)
+		if first > 0.0:
+			camp.respawn_at = first  # the troll pit fills at minute 1 (plan E2)
+		else:
+			_populate_camp(camp)
 
 
 func _team_towers(p) -> int:
@@ -364,6 +368,65 @@ func _populate_camp(camp):
 	camp.respawn_at = -1.0
 
 
+# --- the boss chain (M8, plan E2) -----------------------------------------------------------------
+var boss = {"index": 0, "camp": null, "next_at": ObjectiveData.BOSS_START}
+
+
+func _boss_tick():
+	var now = GameData.now()
+	var c = boss.camp
+	if c != null and c.members.any(func(m): return is_instance_valid(m) and m.is_alive()):
+		return
+	if c != null:
+		boss.camp = null  # killed: on_creature_slain already set next_at
+	if now < boss.next_at:
+		return
+	var b = ObjectiveData.boss_at(boss.index)
+	var pos = MapGen.boss_site()
+	var camp = {"key": "boss", "pos": pos, "members": [], "respawn_at": -1.0}
+	var u = spawn_unit({"kind": "creature", "creature": b.key}, pos, neutral_player, {"yaw": randf() * TAU})
+	u.anchor = pos
+	u.home_spot = pos
+	u.camp = camp
+	camp.members.append(u)
+	boss.camp = camp
+	boss.next_at = INF
+	Score.event(self, "%s has awoken" % b.name)
+	fx("horn", pos, pos)
+
+
+func _on_boss_slain(creature, killer_player, attacker):
+	var b = ObjectiveData.boss_at(boss.index)
+	boss.index += 1
+	boss.next_at = GameData.now() + ObjectiveData.BOSS_RESPAWN
+	var tb = b.team_buff
+	ObjectiveBuffs.team_buff(self, killer_player, tb, attacker)
+	killer_player.treasury().feats += 1
+	Score.event(self, "%s slain" % b.name, -1, killer_player.slot_index)
+	broadcast_toast("%s's team slew the %s! %s: %s for %ds" % [killer_player.player_name, b.name, tb.name,
+		ObjectiveBuffs.describe(tb.mods), int(ObjectiveBuffs.BOSS_BUFF_DURATION)])
+	if b.get("siege_horde", false):
+		_siege_horde(killer_player)
+	fx("horn", creature.global_position, creature.global_position)
+
+
+const SIEGE_HORDE_SIZE = 5
+
+
+func _siege_horde(p):
+	"""The Balrog's reward: a free horde of heavy troops at the winners' city (plan E2)."""
+	var tc = p.town_centers()
+	if tc.is_empty():
+		return
+	var home = tc[0].global_position
+	var units = []
+	for i in range(SIEGE_HORDE_SIZE):
+		units.append(spawn_unit({"kind": "troop", "faction": p.faction, "class": "infantry"},
+			home + Vector3(4.0 + i * 0.9, 0, 4.0), p))
+	make_squadron(p, "infantry", units, home)
+	toast_player(p.slot_index, "A war host gathers at your city")
+
+
 func _camps_tick():
 	var now = GameData.now()
 	for camp in camps:
@@ -376,29 +439,31 @@ func _camps_tick():
 			_populate_camp(camp)
 
 
-func on_creature_slain(creature, killer_player):
+func on_creature_slain(creature, killer_player, attacker = null):
 	"""Called by Combat when a creature dies to a player's unit (host)."""
 	var data = GameData.CREATURES[creature.creature_key]
 	if data.has("team_gold"):
 		killer_player.add_resources({"gold": data.team_gold})  # the war chest is shared anyway
 	# the last creature of a lair: the mine it guarded opens, and it counts as a feat for the Age
 	var camp = creature.get("camp")
-	if camp != null and camp.key != "herd" and killer_player.has_method("treasury"):
+	if camp != null and camp.key not in ["herd", "boss"] and killer_player.has_method("treasury"):
 		var left = camp.members.filter(func(m): return is_instance_valid(m) and m.is_alive() and m != creature)
 		if left.is_empty():
 			killer_player.treasury().feats += 1
 			Score.event(self, "Lair cleared", killer_player.team, killer_player.slot_index)
+			var lair = ObjectiveData.LAIRS.get(camp.key, {})
+			ObjectiveBuffs.lair_buff(attacker, lair)  # Venom / Frost for the hero who landed the last hit
 			for p in players_by_slot.values():
 				if Teams.is_ally(p, killer_player):
 					toast_player(p.slot_index, "%s cleared the %s lair: its mine is open to your villagers" % [killer_player.player_name, GameData.CAMPS[camp.key].get("name", camp.key)])
-	if data.has("buff"):
-		var buff = data.buff
-		for u in get_tree().get_nodes_in_group("units"):
-			if u.is_alive() and u.unit_kind in ["hero", "troop"] and Teams.is_ally(u.player, killer_player):
-				u.bm.add(StatModBuff.from_data(buff.stat, buff.mult, buff.duration))
+	if creature.get("camp") != null and creature.camp.key == "boss" and killer_player.has_method("treasury"):
+		_on_boss_slain(creature, killer_player, attacker)
+	if creature.creature_key == "cave_troll":
+		var tb = ObjectiveData.LAIRS.troll.team_buff
+		ObjectiveBuffs.team_buff(self, killer_player, tb, attacker)
 		Score.event(self, "%s slain" % data.name, -1, killer_player.slot_index)
-		broadcast_toast("%s's team slew the %s! %s: +%d%% damage for %ds" % [
-			killer_player.player_name, data.name, buff.name, int((buff.mult - 1.0) * 100), int(buff.duration)])
+		broadcast_toast("%s's team slew the %s! %s: %s for %ds" % [
+			killer_player.player_name, data.name, tb.name, ObjectiveBuffs.describe(tb.mods), int(tb.duration)])
 		fx("horn", creature.global_position, creature.global_position)
 
 
@@ -1164,6 +1229,7 @@ func _physics_process(delta):
 		return
 	_win_check_left = WIN_CHECK_INTERVAL
 	_camps_tick()
+	_boss_tick()
 	for p in players_by_slot.values():
 		if not p.defeated and p.bank == null:
 			p.rebalance_villagers()

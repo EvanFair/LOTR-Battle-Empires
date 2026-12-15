@@ -9,7 +9,7 @@ const MULTI_NAMES = {2: "Double kill", 3: "Triple kill", 4: "Quadra kill", 5: "P
 
 
 static func blank() -> Dictionary:
-	return {"k": 0, "d": 0, "a": 0, "lh": 0, "gold": 0, "streak": 0, "multi": 0, "last_kill": -100.0}
+	return {"k": 0, "d": 0, "a": 0, "lh": 0, "gold": 0, "streak": 0, "dstreak": 0, "multi": 0, "last_kill": -100.0}
 
 
 static func on_kill(match_node, attacker, victim):
@@ -24,6 +24,10 @@ static func on_kill(match_node, attacker, victim):
 	var vs = victim.player.score
 	vs.d += 1
 	var victim_streak = vs.streak
+	# kill gold (Combat._reward_hero_kill) reads the streaks as they were before this death
+	victim.last_credit["victim_streak"] = victim_streak
+	victim.last_credit["victim_dstreak"] = int(vs.get("dstreak", 0))
+	vs.dstreak = int(vs.get("dstreak", 0)) + 1
 	vs.streak = 0
 	vs.multi = 0
 	if killer_player == null or not Teams.is_enemy(killer_player, victim.player) or killer_player.is_neutral:
@@ -39,6 +43,7 @@ static func on_kill(match_node, attacker, victim):
 	var now = GameData.now()
 	ks.k += 1
 	ks.streak += 1
+	ks.dstreak = 0
 	ks.multi = ks.multi + 1 if now - ks.last_kill <= MULTI_KILL_WINDOW else 1
 	ks.last_kill = now
 	if not match_node.get_meta("first_blood", false):

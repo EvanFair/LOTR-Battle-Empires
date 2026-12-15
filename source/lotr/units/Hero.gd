@@ -31,7 +31,7 @@ var recall_until = 0.0  # > 0 while channelling Recall
 var _recall_hp = 0
 var _hp_carry = 0.0
 
-const RECALL_TIME = 6.0
+const RECALL_TIME = ObjectiveData.RECALL_TIME
 
 
 func _ready():

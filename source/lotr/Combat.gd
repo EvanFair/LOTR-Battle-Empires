@@ -223,6 +223,8 @@ static func _reward_kill(attacker, victim):
 		var match_node = victim.get_tree().get_first_node_in_group("lotr_match")
 		if match_node != null:
 			match_node.fx("kill", victim.global_position, victim.global_position)
+		_reward_hero_kill(attacker, victim)
+		return
 	# v3: every kill feeds the team war chest; a hero's own killing blow pays more (last hit)
 	var gold = GOLD_FOR_KILL.get(victim.unit_kind, 0)
 	if attacker.unit_kind == "hero":
@@ -244,6 +246,30 @@ static func _reward_kill(attacker, victim):
 			hero.add_xp(xp)
 
 
+static func _reward_hero_kill(attacker, victim):
+	"""M8 (plan E3): 300 Supplies minus 60 per death in the victim's streak (min 150), +150 for
+	shutting down a streak of 3+, and 100 split among the assisters. XP as before."""
+	var killer_player = attacker.player
+	var credit = victim.last_credit
+	var gold = ObjectiveData.kill_gold(int(credit.get("victim_dstreak", 0)))
+	if int(credit.get("victim_streak", 0)) >= Score.SHUTDOWN_STREAK:
+		gold += ObjectiveData.SHUTDOWN_BONUS
+	var helpers = credit.get("assists", []).filter(func(h): return is_instance_valid(h) and h.get("unit_kind") == "hero" and h != attacker)
+	var share = ObjectiveData.assist_share(helpers.size())
+	if killer_player.has_method("add_resources"):
+		killer_player.add_resources({"gold": gold})
+	if attacker.unit_kind == "hero":
+		_float_supplies(attacker, victim, gold)
+	for h in helpers:
+		if h.player.has_method("add_resources"):
+			h.player.add_resources({"gold": share})
+	var xp = XP_FOR_KILL.get("hero", 0) + 40 * victim.level
+	Formations.award_xp(attacker, victim, xp)
+	for hero in victim.get_tree().get_nodes_in_group("heroes"):
+		if hero.is_alive() and Teams.is_ally(hero.player, killer_player) and hero.global_position.distance_to(victim.global_position) <= GameData.XP_RADIUS:
+			hero.add_xp(xp)
+
+
 static func _float_supplies(attacker, victim, amount):
 	# a gold "+N" pops over the kill for the hero who landed it
 	var match_node = victim.get_tree().get_first_node_in_group("lotr_match")
@@ -261,13 +287,13 @@ static func _reward_creature(attacker, victim):
 	killer_player.add_resources(reward)
 	# MOBA jungle: the last hitter heals a little; nearby allied heroes share the XP
 	if attacker.unit_kind == "hero":
-		attacker.hp = min(attacker.hp_max, attacker.hp + int(attacker.hp_max * 0.1))
+		attacker.hp = min(attacker.hp_max, attacker.hp + int(attacker.hp_max * ObjectiveData.LAIR_KILLER_HEAL))
 	for hero in victim.get_tree().get_nodes_in_group("heroes"):
 		if hero.is_alive() and Teams.is_ally(hero.player, killer_player) and hero.global_position.distance_to(victim.global_position) <= GameData.XP_RADIUS:
 			hero.add_xp(data.xp)
 	var match_node = victim.get_tree().get_first_node_in_group("lotr_match")
 	if match_node != null:
-		match_node.on_creature_slain(victim, killer_player)
+		match_node.on_creature_slain(victim, killer_player, attacker)
 
 
 # --- target priority (troops, towers, Follow-mode squads) ----------------------------------------

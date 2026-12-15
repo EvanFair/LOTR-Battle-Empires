@@ -30,3 +30,4 @@ func _draw():
 		var color = Color("8a5a3a") if camp.camp == "troll" else Color("2f4a22")
 		if camp.camp != "herd":
 			draw_circle(_v(camp.pos), 3.5 * PX, color)
+	draw_circle(_v(MapGen.boss_site()), 4.5 * PX, Color("7a2a20"))  # M8 boss pit

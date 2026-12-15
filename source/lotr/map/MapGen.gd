@@ -62,6 +62,12 @@ static func pit_sites() -> Array:
 	return [Vector3(c - 24.0, 0, c - 24.0), Vector3(c + 24.0, 0, c + 24.0)]
 
 
+static func boss_site() -> Vector3:
+	"""M8: the boss pit on the long diagonal between the Troll pits, as far from both cities."""
+	var c = SIZE / 2.0
+	return _push_off_lanes(Vector3(c - 12.0, 0, c - 12.0), build_lanes())
+
+
 static func jungle_sites(side: int) -> Array:
 	"""Centres of a team's two jungle quarters (between its middle road and its side roads)."""
 	var n = road_nodes()
