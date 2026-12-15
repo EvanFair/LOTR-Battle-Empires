@@ -180,6 +180,7 @@ func _run():
 	_test_migration_and_replication()
 	_test_missiles()
 	_test_spells()
+	_test_score()
 
 
 func _test_stats():
@@ -874,3 +875,40 @@ func _test_spells():
 	h.spells.erase("T")
 	h.cooldowns.erase("T")
 	h.mana = h.mana_max
+
+
+func _test_score():
+	"""M4: kills, deaths, assists, last hits and the kill banners (runs last: it kills heroes)."""
+	var h = fresh(hero())
+	var me = h.player
+	var events = []
+	var listener = func(ev): events.append(ev)
+	_match.announced.connect(listener)
+	var lh0 = me.score.lh
+	var t = _troop_at(Vector3(2, 0, 0))
+	spell(h, t, 1.0e9)
+	check("score: a hero's killing blow on a troop is a last hit", me.score.lh == lh0 + 1, "%d -> %d" % [lh0, me.score.lh])
+	var e1 = enemy_hero()
+	var k0 = me.score.k
+	var d0 = e1.player.score.d
+	_match.remove_meta("first_blood")
+	spell(h, e1, 1.0e9)
+	check("score: a hero kill counts a kill and a death", me.score.k == k0 + 1 and e1.player.score.d == d0 + 1)
+	check("score: the first hero kill of the match is First Blood", events.size() >= 1 and events[-1].kind == "first_blood" and events[-1].killer == me.slot_index)
+	var e2 = enemy_hero()
+	if e2 != null:
+		spell(h, e2, 1.0e9)
+		check("score: a second kill within 10 s is a Double kill", events[-1].kind == "multi" and events[-1].text == "Double kill", str(events[-1]))
+	else:
+		check("score: a second enemy hero to kill", false)
+	# shut down: an enemy on a 3-kill streak (bring the first one back for it)
+	e1.set_dead(false)
+	e1.hp = e1.hp_max
+	e1.player.score.streak = 3
+	advance(Score.MULTI_KILL_WINDOW + 1.0)
+	spell(h, e1, 1.0e9)
+	check("score: killing a hero on a 3-kill streak is a Shut down", events[-1].kind == "shut_down" and e1.player.score.streak == 0, str(events[-1]))
+	check("score: the scoreboard sums a team's kills", Score.team_kills(_match, me.team) >= me.score.k)
+	var mi = _match.hud.match_info if _match.hud != null else null
+	check("score: kills reach the HUD's kill feed", mi == null or mi._feed.get_child_count() >= 1)
+	_match.announced.disconnect(listener)

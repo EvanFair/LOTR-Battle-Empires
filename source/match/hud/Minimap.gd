@@ -65,6 +65,15 @@ func _unit_is_mapped(unit):
 func _map_unit(unit):
 	var node_representing_unit = ColorRect.new()
 	node_representing_unit.size = Vector2(3, 3)
+	if unit.get("unit_kind") == "hero":  # LOTR M4: heroes stand out (a bigger dot with a white rim)
+		node_representing_unit.size = Vector2(8, 8)
+		var rim = ReferenceRect.new()
+		rim.border_color = Color.WHITE
+		rim.border_width = 1.5
+		rim.editor_only = false
+		rim.size = Vector2(10, 10)
+		rim.position = Vector2(-1, -1)
+		node_representing_unit.add_child(rim)
 	if not unit is Unit:
 		node_representing_unit.rotation_degrees = 45
 	_viewport_background.add_sibling(node_representing_unit)

@@ -230,13 +230,16 @@ navigation_mesh = SubResource("NavigationMesh_exfwj")
 [node name="HUD" type="CanvasLayer" parent="."]
 
 [node name="MarginContainer" type="MarginContainer" parent="HUD"]
-anchors_preset = 2
+anchors_preset = 3
+anchor_left = 1.0
 anchor_top = 1.0
+anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = -215.0
 offset_top = -215.0
-offset_right = 215.0
+grow_horizontal = 0
 grow_vertical = 0
-theme_override_constants/margin_left = 5
+theme_override_constants/margin_right = 5
 theme_override_constants/margin_bottom = 5
 
 [node name="Minimap" type="PanelContainer" parent="HUD/MarginContainer"]

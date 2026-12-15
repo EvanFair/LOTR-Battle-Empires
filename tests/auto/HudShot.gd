@@ -70,7 +70,20 @@ func _run():
 		_m.fx("dmg", enemy.global_position, Vector3(87 + i * 11, me.slot_index, 2))
 		_m.fx("dmg", h.global_position, Vector3(34 + i * 7, 2, me.slot_index))
 	_m.fx("loot", enemy.global_position, Vector3(24, me.slot_index, 0))
+	# M4: some score and a kill banner + feed lines
+	me.score.k = 3
+	me.score.d = 1
+	me.score.a = 2
+	me.score.lh = 41
+	ally.player.score.k = 2
+	enemy.player.score.k = 1
+	_m.announce({"kind": "slain", "text": "", "killer": enemy.player.slot_index, "killer_hero": true, "victim": ally.player.slot_index})
 	await _shot("hud_a")
+	_m.announce({"kind": "multi", "text": "Double kill", "killer": me.slot_index, "killer_hero": true, "victim": enemy.player.slot_index})
+	await _shot("hud_banner", 2)  # xvfb draws ~3 fps, so take it before the banner fades
+	_m.hud.table_pinned = true
+	await _shot("hud_tab")
+	_m.hud.table_pinned = false
 	# a real hover tooltip over the Q slot
 	var q = _m.hud._champion.slots["Q"]
 	get_viewport().warp_mouse(q.get_global_transform_with_canvas() * (q.size / 2.0))
@@ -108,8 +121,8 @@ func _wait_game(seconds):
 		await get_tree().process_frame
 
 
-func _shot(name):
-	for i in range(10):
+func _shot(name, frames = 10):
+	for i in range(frames):
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, name])
 	print("shot ", name)

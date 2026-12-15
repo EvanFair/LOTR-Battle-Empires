@@ -13,6 +13,7 @@ const OverheadBars = preload("res://source/lotr/hud/widgets/OverheadBars.gd")
 const DamageNumbers = preload("res://source/lotr/hud/widgets/DamageNumbers.gd")
 const Tooltips = preload("res://source/lotr/hud/widgets/Tooltips.gd")
 const Cursors = preload("res://source/lotr/hud/widgets/Cursors.gd")
+const MatchInfo = preload("res://source/lotr/hud/widgets/MatchInfo.gd")  # M4: scoreboard, feed, frames
 
 const REFERENCE_SIZE = Vector2(1920, 1080)  # the HUD is laid out for this and scaled to fit
 const PANEL_BG = Color(0.08, 0.07, 0.06, 0.82)
@@ -52,6 +53,9 @@ var _focus_pick = null
 var _steward_button = null
 var _shelter_button = null
 var _feed_label = null
+var match_info = null  # M4
+var _tab_held = 0.0
+var table_pinned = false  # keep the score table open without Tab (screenshots)
 var _base_tabs = null
 var _squad_lane = null
 var _drag_box = null
@@ -85,6 +89,9 @@ func _ready():
 	_numbers = DamageNumbers.new(_match)
 	_build_top_bar()
 	_build_toasts()
+	match_info = MatchInfo.new()
+	_root.add_child(match_info)
+	match_info.build(_match, self)
 	if _match.local_player != null:
 		_build_champion_panel()
 		_build_squad_panel()
@@ -146,8 +153,15 @@ func to_hud(screen: Vector2) -> Vector2:
 	return screen / hud_scale
 
 
-func _process(_delta):
+func _process(delta):
 	_refresh_top_bar()
+	var elapsed = int(GameData.now() - _start_time)
+	match_info.refresh("%02d:%02d" % [elapsed / 60, elapsed % 60])
+	# hold Tab for the score table (a tap still cycles squadrons)
+	_tab_held = _tab_held + delta if Input.is_key_pressed(KEY_TAB) else 0.0
+	var want_table = _tab_held >= 0.2 or table_pinned
+	if match_info._table.visible != want_table:
+		match_info.set_table_visible(want_table)
 	_refresh_tower_labels()
 	if _match.local_player == null:
 		return
@@ -298,8 +312,8 @@ func _refresh_hero():
 # --- squadrons --------------------------------------------------------------------------------
 func _build_squad_panel():
 	var panel = _panel(_root, Control.PRESET_BOTTOM_LEFT, Vector2(300, 0))
-	panel.offset_bottom = -228  # sits above the minimap and grows upward
-	panel.offset_top = -228
+	panel.offset_bottom = -12  # M4: the minimap moved to the bottom right
+	panel.offset_top = -12
 	_squad_box = VBoxContainer.new()
 	panel.add_child(_squad_box)
 	_label(_squad_box, "Your squadrons", 14, ACCENT)
@@ -356,13 +370,6 @@ func draw_drag_box(start, end):
 func _refresh_squads():
 	if _squad_list == null or _match.hero_controller == null:
 		return
-	var minimap = _match.find_child("Minimap")
-	if minimap != null:
-		var panel = _squad_box.get_parent()
-		var bottom = -(minimap.size.y + 18)
-		if panel.offset_bottom != bottom:
-			panel.offset_bottom = bottom
-			panel.offset_top = bottom
 	if _squad_lane.item_count == 0 and _match.local_player != null:
 		_squad_lane.add_item("March to...", 0)
 		_squad_lane.set_item_metadata(0, -1)
@@ -523,6 +530,11 @@ func show_ping(pos: Vector3, kind: String, from_player):
 	var who = from_player.player_name if from_player != null else "Ally"
 	show_toast("%s: %s" % [who, "Danger here!" if kind == "danger" else "Look here"])
 	minimap_ping(pos, Color(1, 0.35, 0.3) if kind == "danger" else Color(1.0, 0.9, 0.4))
+
+
+func show_announcement(ev: Dictionary):
+	if match_info != null:
+		match_info.show_announcement(ev)
 
 
 func minimap_ping(pos: Vector3, color = Color(1.0, 0.9, 0.4)):

@@ -208,6 +208,7 @@ static func assists_for(victim, killer) -> Array:
 static func _reward_kill(attacker, victim):
 	# who gets credit (bounty rules read victim.last_credit; see assists_for)
 	victim.last_credit = {"killer": attacker, "assists": assists_for(victim, attacker) if victim.unit_kind == "hero" else []}
+	Score.on_kill(victim.get_tree().get_first_node_in_group("lotr_match"), attacker, victim)
 	var killer_player = attacker.player
 	if killer_player == null or not Teams.is_enemy(killer_player, victim.player):
 		return

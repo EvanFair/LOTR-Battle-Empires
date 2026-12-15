@@ -35,6 +35,7 @@ var team = 1
 var hero_key = "aragorn"
 var peer_id = 0  # 0 = bot, 1 = host, >1 = client
 var is_bot = false
+var score = Score.blank()  # M4: k/d/a, last hits, gold earned
 var is_neutral = false  # the wild creatures' owner: enemy of everyone, never wins or loses
 var _age = 1
 var age:  # the team's Age (shared through the bank)
@@ -94,7 +95,10 @@ func set_resources(values: Dictionary):
 
 func add_resources(values):
 	var t = treasury()
-	t.supplies += GameData.price(values)
+	var amount = GameData.price(values)
+	t.supplies += amount
+	if amount > 0:
+		score.gold += amount  # M4: "gold earned" on the Tab table
 
 
 func has_resources(values):

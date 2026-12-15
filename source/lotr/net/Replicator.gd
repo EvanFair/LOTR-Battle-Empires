@@ -193,7 +193,7 @@ func _send_slow():
 				"slot": p.slot_index, "res": p.resources(), "age": p.age, "defeated": p.defeated,
 				"store_cd": max(0.0, p.storehouse_ready_at - now), "income": p.income_per_min,
 				"bot": p.is_bot, "upgrades": p.upgrades, "focus": p.focus, "shelter": p.shelter,
-				"steward": p.steward, "feats": p.feats, "feed": p.spend_log.map(func(e): return [e.who, e.what, e.amount, now - e.at]),
+				"steward": p.steward, "feats": p.feats, "score": p.score, "feed": p.spend_log.map(func(e): return [e.who, e.what, e.amount, now - e.at]),
 			}
 		)
 	var heroes = []
@@ -347,6 +347,7 @@ func _rpc_slow(players, heroes, buildings, squad_list, resources, towers = [], u
 		p.shelter = pd.get("shelter", false)
 		p.steward = pd.get("steward", true)
 		p.feats = pd.get("feats", 0)
+		p.score = pd.get("score", p.score)
 		p.spend_log = pd.get("feed", []).map(func(e): return {"who": e[0], "what": e[1], "amount": e[2], "at": now - e[3]})
 	for hd in heroes:
 		var h = _match.by_net_id(hd.id)
@@ -402,6 +403,16 @@ func _rpc_slow(players, heroes, buildings, squad_list, resources, towers = [], u
 		var r = _match.by_net_id(id)
 		if r != null:
 			r.amount = resources[id]
+
+
+func send_announce(ev: Dictionary):
+	if _is_online() and _match.is_host():
+		_rpc_announce.rpc(ev)
+
+
+@rpc("authority", "reliable")
+func _rpc_announce(ev):
+	_match.announce(ev)
 
 
 @rpc("authority", "reliable")

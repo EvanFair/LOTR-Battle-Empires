@@ -32,7 +32,7 @@ RMB and QWER stay, because every MOBA uses them. What changes is that the RTS la
 | **1 2 3 4 9** | Recall that group; tap twice quickly to centre the camera on it. Groups 5-8: **Shift + 5..8** |
 | Right-click with squadrons selected | They attack / move there; the hero stays |
 | **G** | Follow me: selected (or all) squadrons follow the hero and attack what it attacks |
-| **Tab** / **Ctrl+A** | Cycle / select all squadrons (no 15m limit any more) |
+| **Tab** / **Ctrl+A** | Tap Tab: cycle squadrons. Hold Tab: score table (all 6 heroes). Ctrl+A: select all squadrons |
 | **T / X / N / J** | Selected hordes: Attack (then click an enemy) / Move (then click a point) / Hold / Return home. Also buttons in the selection panel (the old keys 1-4 are control groups now) |
 | **K / L** | Selected hordes: cycle formation / stance (Line, Shield Wall, Wedge, Pike Wall, Spread, Fire Arrows, Charge; Aggressive, Defensive, Hold Ground) |
 | **U** | Reinforce: refill the selected hordes' lost soldiers for Supplies (only while standing in your city) |

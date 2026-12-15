@@ -5,6 +5,7 @@ extends "res://source/match/Match.gd"
 
 signal toast(text)
 signal match_over(won)
+signal announced(ev)  # M4: kill banners (First Blood, Double kill, ...)
 
 const LotrPlayerScript = preload("res://source/lotr/LotrPlayer.gd")
 const SquadronScript = preload("res://source/lotr/Squadron.gd")
@@ -1197,6 +1198,15 @@ func toast_player(slot, text: String):
 		toast.emit(text)
 	elif p.peer_id > 1 and Network.is_online():
 		replicator.send_toast(p.peer_id, text)
+
+
+func announce(ev: Dictionary):
+	"""M4 / B6: a kill banner and kill-feed line (Score builds the event on the host)."""
+	announced.emit(ev)
+	if hud != null and hud.has_method("show_announcement"):
+		hud.show_announcement(ev)
+	if is_host() and replicator != null:
+		replicator.send_announce(ev)
 
 
 func broadcast_toast(text: String):
